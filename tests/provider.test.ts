@@ -1,0 +1,62 @@
+// 所有请求均在进程内拦截，临时工作目录与真实实测记录隔离。
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createProvider } from '../src/llm/provider.js';
+
+const cwd = process.cwd();
+let temp: string;
+beforeEach(async () => {
+  temp = await mkdtemp(join(tmpdir(), 'cg-llm-'));
+  process.chdir(temp);
+});
+
+afterEach(async () => {
+  process.chdir(cwd);
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await rm(temp, { recursive: true, force: true });
+});
+
+const cases = [
+  ['openai', 'OPENAI_API_KEY', 'api.openai.com'],
+  ['deepseek', 'DEEPSEEK_API_KEY', 'api.deepseek.com'],
+  ['qwen', 'DASHSCOPE_API_KEY', 'dashscope.aliyuncs.com'],
+  ['anthropic', 'ANTHROPIC_API_KEY', 'api.anthropic.com'],
+  ['gemini', 'GEMINI_API_KEY', 'generativelanguage.googleapis.com'],
+] as const;
+
+it.each(cases)('%s 协议适配与日志脱敏', async (vendor, env, host) => {
+  vi.stubEnv(env, 'mock-only');
+  vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+    expect(new URL(url).hostname).toBe(host);
+    const headers = new Headers(options.headers);
+    const body = JSON.parse(String(options.body));
+    if (vendor === 'gemini') {
+      expect(headers.get('x-goog-api-key')).toBe('mock-only');
+      expect(body.contents[0].parts[0].text).toBe('测试输入');
+      return Response.json({ candidates: [{ content: { parts: [{ text: '测试输出' }] } }] });
+    }
+    expect(body.messages[0].content).toBe('测试输入');
+    if (vendor === 'anthropic') {
+      expect(headers.get('x-api-key')).toBe('mock-only');
+      return Response.json({ content: [{ type: 'text', text: '测试输出' }] });
+    }
+    expect(headers.get('Authorization')).toBe('Bearer mock-only');
+    return Response.json({ choices: [{ message: { content: '测试输出' } }] });
+  });
+  expect(await createProvider(vendor, 'demo').generate('测试输入')).toBe('测试输出');
+  const line = await readFile('.circuit-graft/runs.jsonl', 'utf8');
+  expect(line).not.toMatch(/测试输入|测试输出|mock-only|\r/);
+  expect(JSON.parse(line)).toMatchObject({ vendor, model: 'demo', status: 200, success: true });
+});
+
+it('请求失败也记录状态，错误正文不进入审计文件', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'mock-only');
+  vi.stubGlobal('fetch', async () => new Response('内部错误详情', { status: 429 }));
+  await expect(createProvider('openai', 'demo').generate('测试')).rejects.toThrow('429');
+  const line = await readFile('.circuit-graft/runs.jsonl', 'utf8');
+  expect(line).not.toContain('内部错误详情');
+  expect(JSON.parse(line)).toMatchObject({ status: 429, success: false });
+});
