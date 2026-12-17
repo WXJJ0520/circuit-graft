@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 
 const stream = /\.(esch2|epcb2|epan2)$/i;
-const binary = /\.(png|jpe?g|webp|pdf|zip|woff2)$/i;
+export const binary = /\.(png|jpe?g|webp|pdf|zip|woff2|step|stp|wrl|obj|stl|glb|gltf|ttf|otf|woff|ico|bmp)$/i;
 
 /** 严格解码，防止非法字节被静默替换成乱码。只修复换行和 BOM，不猜测丢失的分隔符。 */
 function clean(name: string, data: Buffer): Buffer {
-  if (binary.test(name)) return data;
+  // 空文档是编辑器创建的占位文件，没有任何记录需要追加分隔符。
+  if (!data.length || binary.test(name)) return data;
   const text = new TextDecoder('utf-8', { fatal: true }).decode(data).replace(/\r\n?/g, '\n');
   if (text.includes('\0')) throw new Error('疑似未知二进制文件，停止同步 ' + name);
   if (/\.json$/i.test(name)) JSON.parse(text);
@@ -100,6 +101,7 @@ export class WorkspaceSandbox {
     let index = 0;
     for (const [name, kind] of updated) {
       if (kind === 'dir' || !stream.test(name)) continue;
+      if ((await lstat(join(ready, name))).size === 0) continue;
       const alias = join(this.directory, 'check-' + (++index) + '.' + name.split('.').pop());
       await writeFile(alias, await readFile(join(ready, name)), { flag: 'wx' });
       await validate(alias);

@@ -3,17 +3,18 @@
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { binary } from '../src/bridge/sandbox.js';
 import { expect, it } from 'vitest';
 
 it.runIf(existsSync('.git'))('仓库文本全部使用 UTF-8 无 BOM 和 LF', async () => {
   const names = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
     { encoding: 'utf8', windowsHide: true }).split('\0').filter(Boolean);
   for (const name of names) {
-    if (/\.(png|jpe?g|webp|pdf|zip|woff2)$/i.test(name)) continue;
+    if (binary.test(name)) continue;
     const bytes = await readFile(name);
     const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
     expect(text, name).not.toMatch(/^\uFEFF|\r/);
-    if (/\.(esch2|epcb2|epan2)$/i.test(name)) {
+    if (bytes.length && /\.(esch2|epcb2|epan2)$/i.test(name)) {
       expect(text, name).toMatch(/^(?:[^\n]*\|\n)+$/);
     }
   }

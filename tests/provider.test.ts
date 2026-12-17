@@ -1,4 +1,5 @@
 // 所有请求均在进程内拦截，临时工作目录与真实实测记录隔离。
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +11,7 @@ let temp: string;
 beforeEach(async () => {
   temp = await mkdtemp(join(tmpdir(), 'cg-llm-'));
   process.chdir(temp);
+  vi.stubEnv('CIRCUIT_GRAFT_LOGDIR', join(temp, '.circuit-graft'));
 });
 
 afterEach(async () => {
@@ -46,10 +48,11 @@ it.each(cases)('%s 协议适配与日志脱敏', async (vendor, env, host) => {
     expect(headers.get('Authorization')).toBe('Bearer mock-only');
     return Response.json({ choices: [{ message: { content: '测试输出' } }] });
   });
-  expect(await createProvider(vendor, 'demo').generate('测试输入')).toBe('测试输出');
+  expect(await createProvider(vendor, 'demo').generate('测试输入', { caseId: 'case-2' })).toBe('测试输出');
   const line = await readFile('.circuit-graft/runs.jsonl', 'utf8');
   expect(line).not.toMatch(/测试输入|测试输出|mock-only|\r/);
-  expect(JSON.parse(line)).toMatchObject({ vendor, model: 'demo', status: 200, success: true });
+  expect(JSON.parse(line)).toMatchObject({ vendor, model: 'demo', caseId: 'case-2',
+    outputSha256: createHash('sha256').update('测试输出', 'utf8').digest('hex'), status: 200, success: true });
 });
 
 it('请求失败也记录状态，错误正文不进入审计文件', async () => {

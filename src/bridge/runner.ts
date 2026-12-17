@@ -101,6 +101,22 @@ export class EdaRunner {
     if (result.ok !== true) throw new Error('工程格式校验失败 ' + (result.problems?.[0]?.message ?? file));
   }
 
+  /** 只读提取仅在独立副本中运行；即使编辑器自动保存或脚本异常，也没有回写路径。 */
+  async inspect<T>(source: string, script: string): Promise<T> {
+    const work = await WorkspaceSandbox.create(source);
+    try {
+      const id = await this.open(work);
+      try {
+        await this.invoke(id, 'if (!await eda.dmt_Project.waitForReady(undefined, 30000)) throw new Error("工程未就绪");');
+        return await this.invoke<T>(id, script);
+      } finally {
+        await this.close(id);
+      }
+    } finally {
+      await work.dispose();
+    }
+  }
+
   /** 有写入时必须等待编辑器落盘，关闭会话后才能读盘。失败时不把半成品同步回去。 */
   async edit<T>(source: string, script: string): Promise<T> {
     const work = await WorkspaceSandbox.create(source);

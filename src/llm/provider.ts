@@ -1,4 +1,5 @@
 // 仅封装单轮文本调用。模型由调用方指定，初始化、doctor 和 api-probe 都不会发起付费请求。
+import { createHash } from 'node:crypto';
 import { recordRun } from './audit.js';
 
 const vendors = {
@@ -11,7 +12,7 @@ const vendors = {
 
 export type Vendor = keyof typeof vendors;
 export interface Provider {
-  generate(prompt: string): Promise<string>;
+  generate(prompt: string, options?: { caseId?: string }): Promise<string>;
 }
 
 interface TextResponse {
@@ -41,7 +42,7 @@ export function createProvider(vendor: Vendor, model: string): Provider {
   }
   const [keyName, endpoint] = vendors[vendor];
   return {
-    async generate(prompt) {
+    async generate(prompt, options = {}) {
       const key = process.env[keyName];
       if (!key) throw new Error('未配置环境变量 ' + keyName);
       const headers: Record<string, string> = { 'Content-Type': 'application/json; charset=utf-8' };
@@ -62,7 +63,7 @@ export function createProvider(vendor: Vendor, model: string): Provider {
 
       const start = Date.now();
       let status: number | null = null;
-      let success = false;
+      let outputSha256: string | undefined;
       try {
         const response = await fetch(url, {
           method: 'POST', headers, body: JSON.stringify(body),
@@ -71,11 +72,13 @@ export function createProvider(vendor: Vendor, model: string): Provider {
         status = response.status;
         if (!response.ok) throw new Error(vendor + ' 请求失败，HTTP ' + status);
         const text = extract(vendor, await response.json() as TextResponse);
-        success = true;
+        // 摘要由实际响应生成，不接受调用方伪造或传入摘要。
+        outputSha256 = createHash('sha256').update(text, 'utf8').digest('hex');
         return text;
       } finally {
         await recordRun({ vendor, model, startedAt: new Date(start).toISOString(),
-          durationMs: Date.now() - start, status, success });
+          durationMs: Date.now() - start, status, success: !!outputSha256,
+          ...(options.caseId && { caseId: options.caseId }), ...(outputSha256 && { outputSha256 }) });
       }
     },
   };

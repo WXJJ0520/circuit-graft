@@ -1,4 +1,10 @@
 #!/usr/bin/env node
+// 在加载依赖新版本 Node 的子命令之前给出可操作的提示。
+if (Number(process.versions.node.split(".")[0]) < 20) {
+  console.error("CircuitGraft 需要 Node.js 20+，请执行 nvm use 20.19.0 后重试。");
+  process.exit(1);
+}
+
 // 命令行入口只做自检和文档探测，不读取用户的设计文件，也不调用模型。
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

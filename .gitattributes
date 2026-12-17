@@ -17,3 +17,15 @@
 *.zip binary
 *.webp binary
 *.woff2 binary
+*.step binary
+*.stp binary
+*.wrl binary
+*.obj binary
+*.stl binary
+*.glb binary
+*.gltf binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.ico binary
+*.bmp binary

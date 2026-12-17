@@ -68,3 +68,15 @@ it('拒绝覆盖用户在会话期间的修改', async () => {
   await expect(work.syncBack(async () => undefined)).rejects.toThrow('拒绝覆盖');
   expect(await readFile(path, 'utf8')).toBe('本机新增\n');
 });
+
+it('空文档与三维模型逐字节保留，空流不送格式校验器', async () => {
+  const data = Buffer.from([0xff, 13, 10, 0]);
+  await writeFile(join(source, 'case.step'), data);
+  await writeFile(join(source, 'empty.esch2'), '', 'utf8');
+  work = await WorkspaceSandbox.create(source);
+  const validate = vi.fn();
+  await work.syncBack(validate);
+  expect(validate).not.toHaveBeenCalled();
+  expect(await readFile(join(source, 'case.step'))).toEqual(data);
+  expect(await readFile(join(source, 'empty.esch2'), 'utf8')).toBe('');
+});
