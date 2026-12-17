@@ -1,0 +1,19 @@
+{
+  "name": "circuit-graft",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "circuit-graft": "./dist/cli/index.js" },
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "doctor": "node dist/cli/index.js doctor",
+    "api-probe": "node dist/cli/index.js api-probe"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.0"
+  }
+}

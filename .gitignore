@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.circuit-graft/
+.env*
+*.log
+*.exe
+*.tmp
+*.cg-*/
+.DS_Store
+Thumbs.db
