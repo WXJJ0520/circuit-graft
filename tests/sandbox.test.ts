@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { sandboxRoot, WorkspaceSandbox } from '../src/bridge/sandbox.js';
+import { guardOutput, sandboxRoot, WorkspaceSandbox } from '../src/bridge/sandbox.js';
 
 let root: string;
 let source: string;
@@ -79,4 +79,11 @@ it('空文档与三维模型逐字节保留，空流不送格式校验器', asyn
   expect(validate).not.toHaveBeenCalled();
   expect(await readFile(join(source, 'case.step'))).toEqual(data);
   expect(await readFile(join(source, 'empty.esch2'), 'utf8')).toBe('');
+});
+
+it('输出目录和工作沙箱均不得指向源工程内部，拒绝时不创建子目录', async () => {
+  await expect(guardOutput(source,join(source,'new','logs'))).rejects.toThrow('禁止向源工程');
+  const index = join(source,'test.eprj3');
+  await writeFile(index,'{}\n','utf8');
+  await expect(guardOutput(index,source)).rejects.toThrow('禁止向源工程');
 });

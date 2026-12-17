@@ -1,0 +1,49 @@
+{
+  "name": "donor-hub",
+  "format": "folder",
+  "content": "CircuitGraft 本地拓扑验收夹具",
+  "boards": [],
+  "ticket": 1100,
+  "g_ticket": 1100,
+  "pcb_count": 1,
+  "default_sheet": "",
+  "profile": {
+    "boards": {
+      "4816cbfd74aa8297": {
+        "uuid": "4816cbfd74aa8297",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "eb814be3ca3b78c0": {
+        "uuid": "eb814be3ca3b78c0",
+        "name": "Main",
+        "board": "4816cbfd74aa8297",
+        "source": ""
+      }
+    },
+    "sheets": {
+      "fbeae7c18667b698": {
+        "uuid": "fbeae7c18667b698",
+        "title": "P1",
+        "schematic_uuid": "eb814be3ca3b78c0",
+        "zIndex": 1,
+        "source": ""
+      }
+    },
+    "pcbs": {
+      "0e53d7cd567a25e7": {
+        "uuid": "0e53d7cd567a25e7",
+        "title": "PCB1",
+        "board": "4816cbfd74aa8297",
+        "parent_uuid": "",
+        "source": ""
+      }
+    },
+    "panels": {},
+    "blockSymbols": {},
+    "simSchematics": {},
+    "simulations": {}
+  }
+}

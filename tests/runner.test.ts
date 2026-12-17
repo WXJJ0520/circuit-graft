@@ -102,3 +102,37 @@ it('完整流程只打开英文副本，关闭后校验，再同步到中文工�
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('只读会话异常时关闭窗口并丢弃副本，源索引与原理图原样保留', async () => {
+  const source = mkdtempSync(join(tmpdir(),'cg-read-'));
+  const index = join(source,'测试.eprj3');
+  let copy = '';
+  try {
+    writeFileSync(index,'{}\r\n','utf8');
+    mkdirSync(join(source,'sch'));
+    writeFileSync(join(source,'sch','a.esch2'),'原始|\r\n','utf8');
+    const runner = new EdaRunner('mock');
+    const close = vi.spyOn(runner,'close');
+    call.mockImplementation(([cmd, ...args]: string[]) => {
+      if (cmd === 'open') {
+        copy = args[args.indexOf('--path')+1]!;
+        expect(copy).not.toContain('测试');
+        return {ok:true,value:{sessionId:'read'}};
+      }
+      if (cmd === 'invoke') {
+        const code = readFileSync(args[args.indexOf('--code-file')+1]!,'utf8');
+        if (code.includes('waitForReady')) return {ok:true,value:true};
+        writeFileSync(copy,'{"changed":true}\n','utf8');
+        return {ok:false,error:{message:'提取异常'}};
+      }
+      return {ok:true,value:{status:'closed'}};
+    });
+    await expect(runner.inspect(index,'throw Error();')).rejects.toThrow('提取异常');
+    expect(close).toHaveBeenCalledWith('read');
+    expect(existsSync(copy)).toBe(false);
+    expect(readFileSync(index,'utf8')).toBe('{}\r\n');
+    expect(readFileSync(join(source,'sch','a.esch2'),'utf8')).toBe('原始|\r\n');
+  } finally {
+    rmSync(source,{recursive:true,force:true});
+  }
+});
