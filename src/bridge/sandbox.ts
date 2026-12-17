@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const stream = /\.(esch2|epcb2|epan2)$/i;
 export const binary = /\.(png|jpe?g|webp|pdf|zip|woff2|step|stp|wrl|obj|stl|glb|gltf|ttf|otf|woff|ico|bmp)$/i;
@@ -13,8 +13,17 @@ function clean(name: string, data: Buffer): Buffer {
   if (!data.length || binary.test(name)) return data;
   const text = new TextDecoder('utf-8', { fatal: true }).decode(data).replace(/\r\n?/g, '\n');
   if (text.includes('\0')) throw new Error('疑似未知二进制文件，停止同步 ' + name);
-  if (/\.json$/i.test(name)) JSON.parse(text);
+  if (/\.(json|eprj3)$/i.test(name)) JSON.parse(text);
   if (!stream.test(name)) return Buffer.from(text, 'utf8');
+  // 4.1.128 保存时可能省略最后一条完整 JSON 记录的结束符。仅对能完整解析的末条补齐。
+  if (!text.endsWith('\n') && !text.endsWith('|')) {
+    const last = text.slice(text.lastIndexOf('\n') + 1);
+    const at = last.indexOf('||');
+    if (at > 0 && JSON.parse(last.slice(0, at)).type && JSON.parse(last.slice(at + 2)) !== undefined) {
+      if (text.split('\n').slice(0,-1).some(line => !line.endsWith('|'))) throw new Error('缺少分隔符 ' + name);
+      return Buffer.from(text + '|\n', 'utf8');
+    }
+  }
   const lines = text.endsWith('\n') ? text.slice(0, -1) : text;
   if (lines.split('\n').some(line => !line.endsWith('|'))) {
     throw new Error('工程记录缺少行尾分隔符 | ' + name);
@@ -35,7 +44,7 @@ async function snapshot(root: string, dest?: string): Promise<Map<string, string
     } else if (info.isFile()) {
       const bytes = await readFile(file);
       entries.set(relative, createHash('sha256').update(bytes).digest('hex'));
-      if (dest) await writeFile(join(dest, relative), clean(relative, bytes), { flag: 'wx' });
+      if (dest) await writeFile(join(dest, relative), clean(relative || basename(root), bytes), { flag: 'wx' });
     } else {
       throw new Error('工程中存在链接或特殊文件 ' + file);
     }
@@ -44,8 +53,26 @@ async function snapshot(root: string, dest?: string): Promise<Map<string, string
   return entries;
 }
 
+/** 输出和审计目录都不能指向源工程。解析真实父目录，防止目录联接把输出带回源工程。 */
+export async function guardOutput(source: string, directory: string) {
+  const from = await realpath(source);
+  const root = (await lstat(from)).isDirectory() ? from : dirname(from);
+  let parent = resolve(directory);
+  while (true) {
+    try {
+      parent = await realpath(parent);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === dirname(parent)) throw error;
+      parent = dirname(parent);
+    }
+  }
+  const path = relative(root,parent);
+  if (!isAbsolute(path) && path !== '..' && !path.startsWith('..' + sep)) throw new Error('禁止向源工程写入文件');
+}
+
 /** 沙箱根目录需可写且物理路径同样为短英文路径，避免中文用户名或目录联接绕过检查。 */
-export async function sandboxRoot(): Promise<string> {
+export async function sandboxRoot(source?: string): Promise<string> {
   const root = resolve(process.env.CIRCUIT_GRAFT_WORKDIR ||
     join(process.env.LOCALAPPDATA || tmpdir(), 'circuit-graft-work'));
   const check = (dir: string) => {
@@ -54,6 +81,7 @@ export async function sandboxRoot(): Promise<string> {
     }
   };
   check(root);
+  if (source) await guardOutput(source,root);
   await mkdir(root, { recursive: true });
   check(await realpath(root));
   return root;
@@ -71,16 +99,40 @@ export class WorkspaceSandbox {
     return join(this.directory, 'board.eprj3');
   }
 
+  /** 真实工程的入口是目录内的 JSON 索引。只拷贝索引和设计子目录，避免带入同层无关文件。 */
+  static async forInspection(input: string): Promise<WorkspaceSandbox> {
+    const path = resolve(input);
+    const stat = await lstat(path);
+    if (!stat.isFile() && !stat.isDirectory()) throw new Error('拒绝链接或特殊文件');
+    const source = stat.isFile() ? dirname(path) : path;
+    const files = await readdir(source);
+    const indexes = stat.isFile() ? [basename(path)] : files.filter(f => /\.eprj3$/i.test(f));
+    const index = indexes[0];
+    if (!index || indexes.length !== 1 || !/\.eprj3$/i.test(index)) throw new Error('请指定唯一的 .eprj3 工程索引');
+    const root = await sandboxRoot(source);
+    const directory = await mkdtemp(join(root, 'read-'));
+    const work = new WorkspaceSandbox(source, directory, new Map());
+    try {
+      await snapshot(join(source, index), work.project);
+      for (const name of files) {
+        if (/^(sch|pcb|panel|lib|libraries|assets|models|fonts)$/i.test(name)) {
+          await snapshot(join(source, name), join(directory, name));
+        }
+      }
+      return work;
+    } catch (error) {
+      await work.dispose();
+      throw error;
+    }
+  }
+
   /** 拷入时先做字节检查，遇到异常直接回收本次临时目录，绝不改写原件。 */
   static async create(source: string): Promise<WorkspaceSandbox> {
     const path = resolve(source);
     if (!/\.eprj3$/i.test(path) || !(await lstat(path)).isDirectory()) {
       throw new Error('需要真实的 .eprj3 工程目录');
     }
-    const root = await sandboxRoot();
-    if (((await realpath(root)) + sep).startsWith((await realpath(path)) + sep)) {
-      throw new Error('沙箱根目录不能放在源工程内');
-    }
+    const root = await sandboxRoot(path);
     const dir = await mkdtemp(join(root, 'cg-'));
     try {
       const original = await snapshot(path, join(dir, 'board.eprj3'));
@@ -93,6 +145,7 @@ export class WorkspaceSandbox {
 
   /** 校验只读的净化副本。中文内部文件名仅在校验时使用英文别名，工程内引用保持原样。 */
   async syncBack(validate: (file: string) => Promise<void>): Promise<void> {
+    if (!this.original.size) throw new Error('只读沙箱禁止回写');
     const ready = await mkdtemp(join(this.directory, 'ready-'));
     const updated = await snapshot(this.project, ready);
     for (const key of this.original.keys()) {

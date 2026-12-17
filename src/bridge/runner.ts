@@ -15,7 +15,7 @@ export async function execute(bin: string, args: string[], timeout = 30000): Pro
   }
   try {
     const { stdout } = await exec(bin, args, {
-      encoding: 'utf8', windowsHide: true, shell: false, timeout, maxBuffer: 16 * 1024 * 1024,
+      encoding: 'utf8', windowsHide: true, shell: false, timeout, maxBuffer: 64 * 1024 * 1024,
     });
     return stdout;
   } catch (error) {
@@ -102,12 +102,22 @@ export class EdaRunner {
   }
 
   /** 只读提取仅在独立副本中运行；即使编辑器自动保存或脚本异常，也没有回写路径。 */
-  async inspect<T>(source: string, script: string): Promise<T> {
-    const work = await WorkspaceSandbox.create(source);
+  async inspect<T>(source: string, script: string, readCopy?: (dir: string) => Promise<void>): Promise<T> {
+    const work = await WorkspaceSandbox.forInspection(source);
     try {
+      await readCopy?.(work.directory);
       const id = await this.open(work);
       try {
-        await this.invoke(id, 'if (!await eda.dmt_Project.waitForReady(undefined, 30000)) throw new Error("工程未就绪");');
+        // 刚打开时 notLoaded 会立即返回 false。只轮询只读就绪状态，不重放提取脚本。
+        await this.invoke(id, `
+          const deadline = Date.now() + 30000;
+          do {
+            if (await eda.dmt_Project.waitForReady(undefined, 3000)
+                && await eda.dmt_Project.getCurrentProjectInfo()) return true;
+            await new Promise(resolve => setTimeout(resolve, 200));
+          } while (Date.now() < deadline);
+          throw new Error("工程加载超时");
+        `);
         return await this.invoke<T>(id, script);
       } finally {
         await this.close(id);

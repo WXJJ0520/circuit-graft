@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // 在加载依赖新版本 Node 的子命令之前给出可操作的提示。
-if (Number(process.versions.node.split(".")[0]) < 20) {
-  console.error("CircuitGraft 需要 Node.js 20+，请执行 nvm use 20.19.0 后重试。");
+if (Number(process.versions.node.split('.')[0]) < 20) {
+  console.error('CircuitGraft 需要 Node.js 20+，请执行 nvm use 20.19.0 后重试。');
   process.exit(1);
 }
 
-// 命令行入口只做自检和文档探测，不读取用户的设计文件，也不调用模型。
+// 自检和文档探测独立运行，只有 mine 子命令才会加载提取模块。
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { locateClient } from '../bridge/locator.js';
@@ -38,7 +38,8 @@ async function doctor(runner: EdaRunner): Promise<void> {
 /** API 探测依据当前客户端的文档签名，不将方法收录等同于业务运行成功。 */
 async function main(): Promise<void> {
   const command = process.argv[2];
-  if (command !== 'doctor' && command !== 'api-probe') throw new Error('用法：circuit-graft doctor | api-probe');
+  if (command === 'mine') return (await import('./mine.js')).mine(process.argv.slice(3));
+  if (command !== 'doctor' && command !== 'api-probe') throw new Error('用法：circuit-graft doctor | api-probe | mine');
   const client = await locateClient();
   console.log('客户端：' + client.bin);
   console.log('专业版版本：' + client.version);
@@ -50,6 +51,6 @@ async function main(): Promise<void> {
 }
 
 main().catch(error => {
-  console.error('检查失败：' + (error instanceof Error ? error.message : String(error)));
+  console.error('执行失败：' + (error instanceof Error ? error.message : String(error)));
   process.exitCode = 1;
 });

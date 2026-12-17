@@ -1,0 +1,354 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CircuitGraft 子系统胶囊",
+  "type": "object",
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "project": { "type": "string" },
+        "board": { "type": "string" },
+        "caseId": { "type": "string" }
+      },
+      "required": [
+        "schemaVersion",
+        "project",
+        "board",
+        "caseId"
+      ],
+      "additionalProperties": false
+    },
+    "anchor": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/component"
+        },
+        {
+          "properties": {
+            "role": {
+              "const": "anchor_ic"
+            }
+          }
+        }
+      ]
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/component"
+          },
+          {
+            "properties": {
+              "role": {
+                "not": {
+                  "const": "anchor_ic"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "internalNets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "board": { "type": "string" },
+          "name": { "type": "string" },
+          "ends": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "designator": { "type": "string" },
+                "pin": { "type": "string" }
+              },
+              "required": [
+                "designator",
+                "pin"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "board",
+          "name",
+          "ends"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "powerPorts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/port"
+      }
+    },
+    "signalPorts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/port"
+      }
+    },
+    "layoutSnapshot": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "designator": { "type": "string" },
+          "schematic": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "dx": { "type": "number" },
+                  "dy": { "type": "number" },
+                  "dTheta": { "type": "number" }
+                },
+                "required": [
+                  "dx",
+                  "dy",
+                  "dTheta"
+                ],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
+          "pcb": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "dx": { "type": "number" },
+                  "dy": { "type": "number" },
+                  "dTheta": { "type": "number" },
+                  "width": { "type": "number" },
+                  "height": { "type": "number" },
+                  "layer": { "type": "number" }
+                },
+                "required": [
+                  "dx",
+                  "dy",
+                  "dTheta",
+                  "width",
+                  "height",
+                  "layer"
+                ],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": [
+          "designator",
+          "schematic",
+          "pcb"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "semantics": {
+      "type": "object",
+      "properties": {
+        "summary": { "type": "string" },
+        "supplyRanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "net": { "type": "string" },
+              "minV": { "type": "number" },
+              "maxV": { "type": "number" }
+            },
+            "required": [
+              "net",
+              "minV",
+              "maxV"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "voltageWarnings": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": [
+        "summary",
+        "supplyRanges",
+        "voltageWarnings"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "metadata",
+    "anchor",
+    "members",
+    "internalNets",
+    "powerPorts",
+    "signalPorts",
+    "layoutSnapshot"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "component": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "enum": [
+            "anchor_ic",
+            "feedback_divider",
+            "current_limit_resistor",
+            "bus_pullup",
+            "decoupling_cap",
+            "crystal_osc",
+            "protection",
+            "indicator_led",
+            "passive_other"
+          ]
+        },
+        "board": { "type": "string" },
+        "page": { "type": "string" },
+        "designator": { "type": "string" },
+        "name": { "type": "string" },
+        "model": { "type": "string" },
+        "value": { "type": "string" },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "footprint": { "type": "string" },
+        "lcscId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^C[0-9]+$"
+            },
+            { "type": "null" }
+          ]
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "number": { "type": "string" },
+              "name": { "type": "string" },
+              "net": { "type": "string" },
+              "x": { "type": "number" },
+              "y": { "type": "number" }
+            },
+            "required": [
+              "number",
+              "name",
+              "net",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "schematic": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "rotation": { "type": "number" }
+          },
+          "required": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "additionalProperties": false
+        },
+        "pcb": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "rotation": { "type": "number" },
+                "width": { "type": "number" },
+                "height": { "type": "number" },
+                "layer": { "type": "number" }
+              },
+              "required": [
+                "x",
+                "y",
+                "rotation",
+                "width",
+                "height",
+                "layer"
+              ],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "board",
+        "page",
+        "designator",
+        "name",
+        "model",
+        "value",
+        "parameters",
+        "footprint",
+        "lcscId",
+        "pins",
+        "schematic",
+        "pcb"
+      ],
+      "additionalProperties": false
+    },
+    "port": {
+      "type": "object",
+      "properties": {
+        "net": { "type": "string" },
+        "pins": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "external": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "kind": {
+          "enum": [
+            "ground",
+            "supply",
+            "signal"
+          ]
+        },
+        "nominalV": {
+          "anyOf": [
+            { "type": "number" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": [
+        "net",
+        "pins",
+        "external",
+        "kind",
+        "nominalV"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
