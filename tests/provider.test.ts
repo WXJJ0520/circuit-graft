@@ -1,10 +1,13 @@
 // 所有请求均在进程内拦截，临时工作目录与真实实测记录隔离。
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createProvider } from '../src/llm/provider.js';
+
+import { configured,measure } from '../src/cli/benchmark.js';
+import type { SubsystemCapsule } from '../src/miner/types.js';
 
 const cwd = process.cwd();
 let temp: string;
@@ -62,4 +65,22 @@ it('请求失败也记录状态，错误正文不进入审计文件', async () =
   const line = await readFile('.circuit-graft/runs.jsonl', 'utf8');
   expect(line).not.toContain('内部错误详情');
   expect(JSON.parse(line)).toMatchObject({ status: 429, success: false });
+});
+
+it('实测只加载白名单配置，进程优先，不使用本地 UART 回退冒充模型通过',async()=>{
+  for (const [,env] of cases) vi.stubEnv(env,undefined);
+  vi.stubEnv('OPENAI_MODEL','test-model');
+  await writeFile('.env','OPENAI_API_KEY=mock-only\nOPENAI_MODEL=ignored\nCIRCUIT_GRAFT_LOGDIR=ignored\n','utf8');
+  expect(await configured('.env')).toEqual([{vendor:'openai',key:'OPENAI_API_KEY',model:'test-model'}]);
+  expect(process.env.CIRCUIT_GRAFT_LOGDIR).toBe(join(temp,'.circuit-graft'));
+  const capsule={metadata:{caseId:'fixture'},anchor:{designator:'U3',parameters:{'Max Input Voltage':'15V'},pins:[]},
+    members:[],powerPorts:[]} as unknown as SubsystemCapsule;
+  const responses=[{summary:'可调电源',supplyRanges:[],voltageWarnings:['输入耐压 15V']},
+    {rx:'MCU_UART1_TX',tx:'MCU_UART1_RX'},{rx:'MCU_UART1_RX',tx:'MCU_UART1_TX'}];
+  vi.stubGlobal('fetch',async()=>Response.json({choices:[{message:{content:JSON.stringify(responses.shift())}}]}));
+  const first=await measure(capsule,'openai','test-model','U3');
+  expect(first.passed).toBe(true);
+  expect(first.record.outputSha256).toMatch(/^[a-f0-9]{64}$/);
+  expect((await measure(capsule,'openai','test-model','UART')).passed).toBe(false);
+  expect((await measure(capsule,'openai','test-model','UART')).passed).toBe(true);
 });

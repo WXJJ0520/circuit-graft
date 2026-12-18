@@ -9,6 +9,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "verify:contest": "npm run build && node dist/cli/index.js verify-all",
+    "verify:models": "npm run build && node dist/cli/index.js benchmark-models",
     "doctor": "node dist/cli/index.js doctor",
     "api-probe": "node dist/cli/index.js api-probe"
   },

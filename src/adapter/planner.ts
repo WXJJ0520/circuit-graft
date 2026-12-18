@@ -27,7 +27,7 @@ function limit(c:Component) {
 }
 
 /** 模型只建议目标网络名，最终必须存在于目标板且方向一致，不能把 TX 接回 TX。 */
-async function uartPair(names:string[], options:Options, caseId:string) {
+export async function uartPair(names:string[], options:Options, caseId:string, requireModel=false) {
   const find = (direction:string)=>names.find(n=>new RegExp('^MCU_'+direction+'D?$','i').test(n));
   let rx=find('RX'), tx=find('TX');
   if ((!tx || !rx) && options.vendor && options.model) {
@@ -46,6 +46,8 @@ async function uartPair(names:string[], options:Options, caseId:string) {
       console.error('异名网络建议不可用，将按确定性规则检查');
     }
   }
+  // 基准要求模型亲自给出可核验的答案，不能用本地兜底结果为失败的调用计分。
+  if (requireModel && (!rx || !tx)) throw Error('模型配对未通过校验');
   rx ??= names.find(n=>/(^|_)RXD?$/i.test(n));
   tx ??= names.find(n=>/(^|_)TXD?$/i.test(n));
   if (!rx || !tx || rx===tx) throw Error('目标 UART 方向不明确，拒绝猜测对接');

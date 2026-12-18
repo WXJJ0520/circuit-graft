@@ -8,9 +8,17 @@
 
 把一块板上的传感器接口复用到另一块板时，复制元件很快，确认哪些上拉电阻要一起带走、目标板有没有重名网络、供电电压是否兼容，往往更费时间。漏掉一个条件，就可能得到一张看起来连通、实际上无法正常工作的原理图。
 
-CircuitGraft 计划把元件、连线和接口约束作为一个子系统一起移植。模型负责提出候选方案，确定性规则负责阻止已知冲突。最终要让使用者能逐项复核哪些器件被复制、哪些网络被重命名、哪些风险阻止了写入。
+CircuitGraft 把元件、连线和接口约束作为一个子系统一起移植。模型负责提出候选方案，确定性规则负责阻止已知冲突。使用者可以逐项复核哪些器件被复制、哪些网络被重命名、哪些风险阻止了写入。
 
-**当前为 Phase 3。** 已支持只读挖掘、跨板电气规划、越限拦截、原理图和 PCB 局部布局迁移。双端 DRC 自动修复及五家模型真机联测留在 Phase 4。
+**Phase 4 已实现。** 支持 CLI、Agent Skill 与本地 MCP 服务。默认通过确定性算法完成四例，无需大模型密钥。真实模型成绩独立记录。
+
+## 3 分钟评审员一键复现指南（任务卡）
+
+1. 打开嘉立创 EDA 专业版 **4.1.128**，确认半离线模式。使用 Node.js 20.19.0，在仓库根目录首次运行 `npm ci`。
+2. 执行 **`npm run verify:contest`**。命令自动构建，依次跑三个正常移植和一个过压拦截。三分钟是启动指南，真机耗时取决于机器、客户端和系统库响应。
+3. 打开终端打印的 `.circuit-graft/contest-*/ACCEPTANCE_REPORT.md`。点击表格链接看原理图、PCB 和完整 JSON，或用 `summary.json` 检查总评 `passed` 以及前后摘要。正常样例目录有 `result.eprj3`，异常样例只有目标输入副本与风险报告。
+
+自选新目录可用 `node dist/cli/index.js verify-all --out-dir ./review-01`，父目录需存在。任一失败退出码非零，先看对应样例的 `reason`。验收只对隔离副本发起写入，不向仓库提交产物。
 
 ## 四阶段架构
 
@@ -24,7 +32,7 @@ flowchart LR
 
 ## 环境与快速开始
 
-- 嘉立创EDA专业版桌面客户端 **V4.1.70+**，运行在**半离线模式**。网页版无法提供本地桥接。需要自动等待工程落盘的写入流程要求 V4.1.106+，本阶段在 Windows x64 的 V4.1.128 验证。
+- 嘉立创EDA专业版桌面客户端 **V4.1.70+**，运行在**半离线模式**。网页版无法提供本地桥接。需要自动等待工程落盘的写入流程要求 V4.1.106+，完整自动布线和 No-Connect 流程请使用 Windows x64 已验证的 V4.1.128。
 - 建议运行 `nvm use 20.19.0`。Node.js 20.19.x 或 22.12+、npm 和 Git。可通过 `node -v` 检查当前终端使用的版本。
 - 参考[官方下载页](https://lceda.cn/page/download)、[官方 AI CLI 指南](https://prodocs.lceda.cn/storage/texts/api/guide/cli-for-ai.md)和[官方版本说明](https://github.com/easyeda/easyeda-cli-skill)。具体参数以本机帮助为准。
 
@@ -102,6 +110,7 @@ node dist/cli/index.js plan fixtures/donor-hub.eprj3 fixtures/targets/industrial
 - `plan` 只读扫描，`--out` 指定计划文件。省略文件参数时，JSON 输出到标准输出。
 - `graft` 要求在 `--out-project <新目录.eprj3>` 和 `--in-place` 中二选一。原地模式会替换整个目标工程目录，请先关闭原工程，确认目标是独立工程目录。建议优先使用新目录。`--report` 指定审计报告，已有文件不会覆盖。
 - `blocked: true` 表示安全护栏已拒绝移植，`written: false` 表示未写工程。调用者应检查这两个字段。写入前先校验全部非空设计流，再用无界面会话重开待提交副本，核对原器件、新位号、网表、焊盘、参数和双端坐标。检查失败不提交。
+- `--target-rail VIN_24V` 可显式指定已存在且能解析电压的输入网，仍执行耐压检查。默认稳压器优先 VIN，外设优先考虑总线上拉、同压或 3.3 V 逻辑轨，存在歧义时停止。
 - `--target-vout` 以 V 指定稳压器的目标输出。分压计算区分浮动基准和接地基准，以标称值计算，不包含器件容差、调整端电流和温漂。
 - 默认无需模型。仅当显式传入 `--vendor` 和 `--model` 且 UART 名称不明确时，才允许模型根据目标网名建议配对。确定性规则会复核名称与方向。仅对有权向相应厂商共享网名的工程启用。
 - 0603 阻容优先调用系统库，用封装、标称值或公开料号检索。报告的 `live_search` 表示真机命中，`basic_library_fallback` 表示使用已核对的基础库记录。可复核 [470 Ω · C23179](https://jlcpcb.com/partdetail/0603WAF4700T5E/C23179) 与 [330 Ω · C23138](https://jlcpcb.com/partdetail/0603WAF3300T5E/C23138)。匹配仅覆盖标称值与封装，实际选型仍需核对耐压、额定功率、温漂和库存。
@@ -117,7 +126,45 @@ node dist/cli/index.js plan fixtures/donor-hub.eprj3 fixtures/targets/industrial
 
 过压报告列出 [LM2596](https://www.ti.com/product/LM2596) 与 [TPS5430](https://www.ti.com/product/TPS5430) 等候选降压方案。它们需要重新设计外围和热管理，不能按原引脚替换。CH340G 的 3.3 V 接法可对照[芯片数据手册](https://datasheet.lcsc.com/lcsc/2304140030_WCH-Jiangsu-Qin-Heng-CH340C_C84681.pdf)。
 
-运行 `node scripts/generate-donor.mjs --targets` 可重新生成四套目标夹具。当前移植支持单图页、单 PCB、内嵌库、明确带网名的引脚线段和由第 11 层四条正交线构成的矩形板框。PCB 放置检查器件包围盒和板边，间距按 20 mil 计算。复杂板框、多页移植、自动走线及双端 DRC 修复未覆盖。夹具只用于软件验收，不可据此直接制板。
+运行 `node scripts/generate-donor.mjs --targets` 可重新生成四套目标夹具。当前移植支持单图页、单 PCB、内嵌库、明确带网名的引脚线段和第 11 层矩形板框。支持四条正交线、闭合 POLY / POLYLINE 及四边配四个 90° 圆角的保守内缩。放置保留 20 mil 间距，按网格对齐原理图上边缘。客户端布线器还须能识别板框，推荐原生 BOARD_OUTLINE 折线。复杂板框和多页写入不在当前范围。教学夹具不可直接制板。
+
+## Phase 4 · 双端检查、布线与证据
+
+```sh
+node dist/cli/index.js graft fixtures/donor-hub.eprj3 fixtures/targets/mcu-bare.eprj3 --anchor U1 --out-project demo.eprj3 --report demo.json --evidence-dir demo-images
+```
+
+- `schDrc` 保留初检和复检数组及 `fixedPins`。仅对新位号且源网为空的悬空脚调用 `setNoConnect`。重新打开后检查空脚是否消警。以全板无 fatalError / error 且修复项确实消失为通过标准，其他警告仍须人工复核。
+- `pcbRoute` 记录飞线变化和作业编号。只选有飞线的移植相关网，顶层和底层局部布线，保留已有导线、过孔，回读核对原始图元。`pcbDrc` 保留 `checkDetailed` 原始结果。复检要求整板违规与飞线归零，因此已有未处理违规也会阻止提交。原理图或 PCB 复检未通过时保留诊断报告，`written` 为假。
+- `--evidence-dir` 指向新目录。原理图为原生 SVG，PCB 预览从 `pcb_ManufactureData.getAutoRouteJsonFile` 的毫米坐标绘制，橙红为顶层、蓝为底层、金色为焊盘和过孔。该图用于检查走线，不包含完整丝印与制造层。`--skip-drc` 仅用于几何调试，不能同时导出证据或据此声明双端检查通过。
+
+### Windows 4.1.128 真机复检结果
+
+| 锚点 | 原理图严重错误组 初检 → 复检 | 悬空脚 初检 → 复检 | PCB 违规 初检 → 复检 | 飞线 初检 → 复检 | 剩余原理图告警组 |
+| --- | --- | --- | --- | --- | --- |
+| CH340G | 0 → 0 | 6 → 0 | 31 → 0 | 23 → 0 | SHOWDANDLING、ATTRMATCHCODE |
+| LM75A | 0 → 0 | 0 → 0 | 21 → 0 | 15 → 0 | ATTRMATCHCODE |
+| AMS1117-ADJ | 0 → 0 | 0 → 0 | 17 → 0 | 13 → 0 | ATTRMATCHCODE |
+
+传感器夹具在两只上拉的 3V3 端预置一条顶层铜线，复检时原记录保持不变。本轮 C23179 与 C23138 使用已核验基础库回退，实时命中情况以当次报告的 `lcscSource` 为准。
+
+## MCP Server / Agent Skill 接入配置指南
+
+构建后在 Codex、Claude Code、Antigravity 或 Cursor 的技能目录按宿主约定加载 [SKILL.md](SKILL.md)。服务端默认按 [MCP stdio 规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 读写逐行 UTF-8 JSON-RPC，同时兼容 Content-Length 分帧。将下方两个路径替换为本机路径，按宿主的 MCP 配置格式填写。
+
+```json
+{
+  "mcpServers": {
+    "circuit-graft": {
+      "command": "node",
+      "args": ["E:/circuit-graft/dist/cli/index.js", "mcp"],
+      "env": {"CIRCUIT_GRAFT_MCP_ROOT": "E:/circuit-graft"}
+    }
+  }
+}
+```
+
+授权根默认是进程工作目录，建议专设工程目录。调用顺序为 `circuit_graft_doctor` → `circuit_graft_mine` → `circuit_graft_plan` → `circuit_graft_graft`。参数路径相对于根目录，拒绝上跳、绝对路径和原地覆盖。示例移植参数为 `{"source":"fixtures/donor-hub.eprj3","target":"fixtures/targets/narrow-2v5.eprj3","anchor":"U3","targetVout":2.5,"outProject":"review.eprj3"}`。规划时去掉 `outProject`，检查 `blocked` 后再决定是否授权写入。
 
 ## 分阶段验收
 
@@ -125,10 +172,10 @@ node dist/cli/index.js plan fixtures/donor-hub.eprj3 fixtures/targets/industrial
 | --- | --- | --- |
 | 1 · 工程接入 | 严格编译、自检、长脚本、格式正反例和 API 探测通过 | Windows 真机通过，临时工程写回与重开已验证 |
 | 2 · 子系统挖掘 | 从真实夹具发现三个独立胶囊，提取器件、网络、接口和双端相对布局，源目录哈希不变 | Windows 4.1.128 真机通过 |
-| 3 · 双端迁移 | 完成参数重算、真实料号匹配、网络适配、原理图与 PCB 局部相对布局双端迁移，写入前拦截耐压越限 | Windows 4.1.128 四例通过，双端 DRC 待验收 |
-| 4 · 双端 DRC 闭环 | 运行 `SCH_Drc` / `PCB_Drc`，定位问题、修复并复检，保存四例差异和审计证据 | 计划 |
+| 3 · 双端迁移 | 完成参数重算、真实料号匹配、网络适配、原理图与 PCB 局部相对布局双端迁移，写入前拦截耐压越限 | Windows 4.1.128 四例通过 |
+| 4 · 双端 DRC 闭环 | 运行 `SCH_Drc` / `PCB_Drc`，定位问题、修复并复检，保存四例差异和审计证据 | 已完成，使用一键验收复核 |
 
-以下保留立项验收要求，Phase 3 实测范围见上表。数值为测试夹具的预设条件。
+以下保留立项验收要求，双端迁移实测范围见上表。数值为测试夹具的预设条件。
 
 | 样例 | 输入条件 | 预期验收结果 |
 | --- | --- | --- |
@@ -138,6 +185,10 @@ node dist/cli/index.js plan fixtures/donor-hub.eprj3 fixtures/targets/industrial
 | 异常 1 · 电气安全护栏阻断 | 尝试把最大输入耐压 `15V` 的 LDO（如 `AMS1117`）子系统移植至 `24V` 供电轨 | 写入前精准拦截耐压越限，目标 `.eprj3` 文件摘要零变化，输出结构化风险报告与高压替代芯片建议 |
 
 ## 多模型实测记录
+
+单独运行 `npm run verify:models` 将向**每家已配置厂商发起两次可能计费的请求**。仅使用公开 U3 夹具的工程摘要和异名 UART 网络，模型需正确提示 15 V 耐压并分别给出可验证的 RX/TX。无密钥跳过，业务校验失败或审计缺失退出非零，成功与失败行都可复制到下表。未配置时全部跳过，退出码为 0，不能计作实测。
+
+从进程或仓库根目录本地 `.env` 获取表中凭据，进程优先。模型覆盖变量依次为 `OPENAI_MODEL`、`ANTHROPIC_MODEL`、`GEMINI_MODEL`、`DEEPSEEK_MODEL`、`DASHSCOPE_MODEL`。默认值见 [benchmark.ts](src/cli/benchmark.ts)，请按账号可用型号调整。只提交审计摘要前 12 位，禁止提交密钥或完整日志。
 
 `src/llm/provider.ts` 的 `createProvider(vendor, model).generate(prompt, { caseId })` 提供单轮文本调用。仅在明确调用时向所选厂商发起请求，模型名由调用者传入。不要把密钥或非公开工程材料写进仓库。自检、探测和自动测试不需要模型密钥。
 

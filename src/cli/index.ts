@@ -38,12 +38,14 @@ async function doctor(runner: EdaRunner): Promise<void> {
 /** API 探测依据当前客户端的文档签名，不将方法收录等同于业务运行成功。 */
 async function main(): Promise<void> {
   const command = process.argv[2];
+  if (command === 'benchmark-models') return (await import('./benchmark.js')).benchmark(process.argv.slice(3));
+  if (command === 'verify-all') return (await import('./verify.js')).verifyAll(process.argv.slice(3));
   if (command === 'mcp') return (await import('../mcp/server.js')).serve();
   if (command === 'plan' || command === 'graft') {
     return (await import('./graft.js')).graftCommand(command==='graft',process.argv.slice(3));
   }
   if (command === 'mine') return (await import('./mine.js')).mine(process.argv.slice(3));
-  if (command !== 'doctor' && command !== 'api-probe') throw new Error('用法：circuit-graft doctor | api-probe | mine | plan | graft | mcp');
+  if (command !== 'doctor' && command !== 'api-probe') throw new Error('用法：circuit-graft doctor | api-probe | mine | plan | graft | mcp | verify-all | benchmark-models');
   const client = await locateClient();
   console.log('客户端：' + client.bin);
   console.log('专业版版本：' + client.version);

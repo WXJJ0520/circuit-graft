@@ -139,9 +139,11 @@ it.runIf(process.env.CIRCUIT_GRAFT_LIVE === '1').each([
     } finally {
       await check.dispose();
     }
+    // 多次重开和两轮 DRC 各自有 CLI 超时。外层留足排队时间，避免中途杀掉清理会话的进程。
     const {stdout}=await promisify(execFile)(process.execPath,['dist/cli/index.js','graft',donor,target,'--anchor',anchor,
       ...(inPlace?['--in-place']:['--out-project',output]),
-      ...(name==='narrow-2v5'?['--target-vout','2.5']:[])],{encoding:'utf8',windowsHide:true,timeout:300000});
+      ...(name==='narrow-2v5'?['--target-vout','2.5']:[])],
+      {encoding:'utf8',windowsHide:true,timeout:600000});
     const plan=JSON.parse(stdout);
     expect(await directoryHash(donor)).toBe(donorBefore);
     if (!total) {
@@ -186,4 +188,4 @@ it.runIf(process.env.CIRCUIT_GRAFT_LIVE === '1').each([
   } finally {
     await rm(root,{recursive:true,force:true});
   }
-},360000);
+},660000);
