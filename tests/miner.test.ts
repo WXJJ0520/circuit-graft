@@ -8,6 +8,35 @@ import { mergeUnits } from '../src/miner/extractor.js';
 import { nominal, supply, partition } from '../src/miner/partitioner.js';
 import type { Component, Net, ProjectGraph } from '../src/miner/types.js';
 
+import { selectRail } from '../src/adapter/planner.js';
+import { boardOutline, type Row } from '../src/graft/project.js';
+import { pack } from '../src/graft/layout.js';
+
+it('多轨负载、总线上拉、稳压器和显式点名分别选择供电',()=>{
+  const rails=['VIN_24V','3V3','+5V'];
+  expect(selectRail(rails,5,false,true,[],[])).toBe('3V3');
+  expect(selectRail(rails,3.3,false,false,['SDA'],fixture().components)).toBe('+5V');
+  expect(selectRail(rails,5,true,false,[],[])).toBe('VIN_24V');
+  expect(selectRail(rails,5,false,true,[],[],'VIN_24V')).toBe('VIN_24V');
+  expect(()=>selectRail(rails,5,false,true,[],[],'VCC')).toThrow();
+});
+
+it('异地画布按上边缘对齐，并支持闭合折线与四个圆角',()=>{
+  const row=(type:string,data:Row['data'])=>({header:{type,ticket:1},data,line:''});
+  const outline=boardOutline([row('POLY',{path:[0,0,'L',500,0,500,500,0,500,0,0]})]);
+  const cap=partition(fixture(),'U1')[0]!;
+  const layout=pack(cap,[],{outline,obstacles:[],schematic:{...outline,top:17000}});
+  expect(layout.placements[0]!.schematic.y).toBe(17000);
+  const points=[[10,0],[490,0],[500,10],[500,490],[490,500],[10,500],[0,490],[0,10]];
+  const rounded=points.map(([startX,startY],i)=>{
+    const [endX,endY]=points[(i+1)%8]!;
+    return row(i%2?'ARC':'LINE',{startX,startY,endX,endY,angle:90});
+  });
+  expect(boardOutline(rounded)).toEqual({left:10,right:490,bottom:10,top:490});
+  expect(()=>boardOutline(rounded.slice(1))).toThrow();
+  expect(()=>boardOutline([row('POLYLINE',{path:[0,0,10,0,10,10,0,10]})])).toThrow();
+});
+
 /** 仅构造测试输入，不在这里决定网络边界或元件角色。 */
 function fixture(): ProjectGraph {
   const components: Component[] = [];

@@ -7,7 +7,7 @@ import type { EdaRunner } from '../bridge/runner.js';
 import { feedback, ledResistor, ohms } from './electrical.js';
 import { resolveParts, type PartMatch } from './lcsc.js';
 
-export interface Options { targetVout?:number; vendor?:Vendor; model?:string }
+export interface Options { targetRail?:string; targetVout?:number; vendor?:Vendor; model?:string }
 type Change = {value:string; original:string} & Partial<PartMatch>;
 const label = (c:Component)=>[c.model,c.name,c.value].join(' ');
 const ground = (name:string)=>nominal(name)===0;
@@ -52,6 +52,25 @@ async function uartPair(names:string[], options:Options, caseId:string) {
   return {rx,tx};
 }
 
+/** 先看实际总线上拉与模块类型。同优先级有多个候选时要求点名，禁止按网表顺序猜电源。 */
+export function selectRail(rails:string[],src:number,regulator:boolean,uart:boolean,signals:string[],
+  components:Component[],explicit?:string):string {
+  if (explicit!==undefined) {
+    if (!rails.includes(explicit)) throw Error('目标供电轨不存在或电压未知 '+explicit);
+    return explicit;
+  }
+  const vin=rails.filter(n=>/^VIN/i.test(n));
+  const logic=rails.filter(n=>!vin.includes(n));
+  const pulled=new Set(components.filter(c=>/^R\d/i.test(c.designator) &&
+    c.pins.some(p=>signals.some(s=>/^(SDA|SCL)$/i.test(s) && new RegExp('(^|_)'+s+'$','i').test(p.net))))
+    .flatMap(c=>c.pins.map(p=>p.net)).filter(n=>rails.includes(n)));
+  const same=logic.filter(n=>nominal(n)===src), low=logic.filter(n=>nominal(n)===3.3);
+  const choices=regulator?[vin,same,rails]:[[...pulled],...(uart?[low,same]:[same,low]),vin,rails];
+  const group=choices.find(g=>g.length);
+  if (group?.length!==1) throw Error('无法唯一确定目标供电轨，请用 --target-rail 指定');
+  return group[0]!;
+}
+
 /** 根据真实引脚与供电网选择输入输出，不依赖位号或电阻出现顺序。 */
 export async function planElectrical(cap:SubsystemCapsule,target:ProjectGraph,runner:EdaRunner,options:Options={}) {
   const a=cap.anchor;
@@ -62,9 +81,8 @@ export async function planElectrical(cap:SubsystemCapsule,target:ProjectGraph,ru
   const src=input && nominal(input.net);
   if (!input || !src) throw Error('无法确定源供电引脚与电压');
   const uart=/CH340/i.test(label(a));
-  const rail=voltages.find(n=>/^VIN(?:_|$)/i.test(n)) ??
-    voltages.find(n=>nominal(n)===(uart?3.3:src)) ?? (voltages.length===1?voltages[0]:undefined);
-  if (!rail) throw Error('无法唯一确定目标供电轨');
+  const regulator=!!output || cap.members.some(c=>c.role==='feedback_divider');
+  const rail=selectRail(voltages,src,regulator,uart,cap.signalPorts.map(p=>p.net),target.components,options.targetRail);
   const dst=nominal(rail)!;
   const max=limit(a);
   const risk = max && dst>max ? {

@@ -51,20 +51,55 @@ export async function readDesign(dir:string):Promise<Design> {
   return {sch,pcb,hash:hash.digest('hex')};
 }
 
-/** 只接受真实第 11 层四条闭合正交板框线。对有开槽、弧边或缺边的板框拒绝用外接矩形代替。 */
-function scan(design:Design,target:ProjectGraph):Context {
-  const edges=design.pcb.rows.slice(design.pcb.start).filter(r=>r.data.layerId===11);
-  if (edges.length!==4 || edges.some(r=>r.header.type!=='LINE')) throw Error('只支持四边矩形板框');
-  const segments=edges.map(({data:d})=>[d.startX,d.startY,d.endX,d.endY] as number[]);
-  const corners=new Map<string,number>(), sides=new Set<string>();
+/** 原生折线名为 POLY。只展开直线段，拒绝把内凹、多余边或开槽当成矩形。 */
+export function boardOutline(edges:Row[]):Rect {
+  const segments:number[][]=[];
+  const arcs:Row['data'][]=[];
+  for (const {header,data:d} of edges) {
+    if (header.type==='ARC') arcs.push(d);
+    else if (header.type==='LINE') segments.push([d.startX,d.startY,d.endX,d.endY]);
+    else if (edges.length===1 && ['POLY','POLYLINE'].includes(header.type)) {
+      const path=d.path ?? d.points;
+      if (!Array.isArray(path)) throw Error('缺少折线路径');
+      const points=path.flatMap(p=>p==='L'?[]:p && typeof p==='object'&&!Array.isArray(p)?[p.x,p.y]:[p]).flat();
+      if (points.length===8 && (d.closed===true || header.type==='POLY')) points.push(...points.slice(0,2));
+      if (points.length!==10 || points[0]!==points[8] || points[1]!==points[9]) throw Error('矩形折线未闭合');
+      for (let i=0;i<8;i+=2) segments.push(points.slice(i,i+4));
+    } else throw Error('未知板框图元');
+  }
+  if (segments.length!==4 || (arcs.length && arcs.length!==4)) throw Error('需要四边矩形板框');
+  const ends=new Map<string,number>();
   const outline=bounds(segments.map(([x,y,u,v])=>{
     if (![x,y,u,v].every(Number.isFinite) || (x===u)===(y===v)) throw Error('非正交板边');
-    const ends=[x+','+y,u+','+v];
-    for (const point of ends) corners.set(point,(corners.get(point)??0)+1);
-    sides.add(ends.sort().join(':'));
+    for (const key of [x+','+y,u+','+v]) ends.set(key,(ends.get(key)??0)+1);
     return {left:Math.min(x!,u!),right:Math.max(x!,u!),bottom:Math.min(y!,v!),top:Math.max(y!,v!)};
   }));
-  if (sides.size!==4 || corners.size!==4 || [...corners.values()].some(v=>v!==2)) throw Error('板框不闭合');
+  // 每个圆角必须连接对应外边上的两个切点。内缩最大半径，避开圆弧切除区。
+  let inset=0;
+  const corners=new Set<string>();
+  for (const a of arcs) {
+    const {startX:x,startY:y,endX:u,endY:v,angle}=a;
+    const r=Math.abs(x-u);
+    const vertical=(n:number)=>n===outline.left||n===outline.right;
+    const horizontal=(n:number)=>n===outline.top||n===outline.bottom;
+    const first=vertical(x)&&horizontal(v);
+    const key=first?x+','+v:u+','+y;
+    if (!r || ![x,y,u,v].every(Number.isFinite) || r!==Math.abs(y-v) || Math.abs(angle)!==90 ||
+        !(first || vertical(u)&&horizontal(y)) || corners.has(key) ||
+        !ends.delete(x+','+y) || !ends.delete(u+','+v)) throw Error('圆角与板边不匹配');
+    corners.add(key);
+    inset=Math.max(inset,r);
+  }
+  const {left,right,bottom,top}=outline;
+  if (arcs.length?ends.size!==0:ends.size!==4 || [...ends.values()].some(n=>n!==2) ||
+    [left,right].some(x=>[bottom,top].some(y=>!ends.has(x+','+y)))) throw Error('板框不闭合');
+  if (new Set(segments.map(([x,y,u])=>x===u?'x'+x:'y'+y)).size!==4 ||
+      Math.min(right-left,top-bottom)<=2*inset) throw Error('板边重复或无可用空间');
+  return {left:left+inset,right:right-inset,top:top-inset,bottom:bottom+inset};
+}
+
+function scan(design:Design,target:ProjectGraph):Context {
+  const outline=boardOutline(design.pcb.rows.slice(design.pcb.start).filter(r=>r.data.layerId===11));
   const shapes:Rect[]=[];
   for (const {data:d} of design.sch.rows.slice(design.sch.start)) {
     for (const [x,y] of [[d.x,d.y],[d.startX,d.startY],[d.endX,d.endY],[d.dotX1,d.dotY1],[d.dotX2,d.dotY2]]) {

@@ -26,7 +26,7 @@ async function unused(path:string) {
 
 export async function graftCommand(write:boolean,args:string[]) {
   const {positionals,values:v}=parseArgs({args,allowPositionals:true,options:{
-    anchor:{type:'string'},'target-vout':{type:'string'},out:{type:'string'},report:{type:'string'},
+    'target-rail':{type:'string'},anchor:{type:'string'},'target-vout':{type:'string'},out:{type:'string'},report:{type:'string'},
     'out-project':{type:'string'},'in-place':{type:'boolean'},vendor:{type:'string'},model:{type:'string'},
   }});
   const [source,target]=positionals;
@@ -40,6 +40,7 @@ export async function graftCommand(write:boolean,args:string[]) {
     throw Error('请使用独立的 .eprj3 输出目录');
   }
   const options:Options={};
+  if (v['target-rail']) options.targetRail=v['target-rail'];
   if (v['target-vout']) {
     options.targetVout=Number(v['target-vout']);
     if (!(options.targetVout>0 && Number.isFinite(options.targetVout))) throw Error('输出电压必须为正数');

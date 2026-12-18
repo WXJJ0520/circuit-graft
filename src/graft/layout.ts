@@ -56,6 +56,8 @@ export function pack(cap:SubsystemCapsule,removed:string[],context:Context) {
   if (!origin || parts.some(c=>!c.pcb || c.page!==cap.anchor.page)) throw Error('需要同页且有完整 PCB 位姿的胶囊');
   const minX=Math.min(...parts.flatMap(c=>[c.schematic.x,...c.pins.map(p=>p.x)]));
   const dx=context.schematic.right+200-minX;
+  // 以器件和引脚的最高点对齐目标图面；所有线端、标签由写入器跟随同一个偏移量。
+  const dy=context.schematic.top-Math.max(...parts.flatMap(c=>[c.schematic.y,...c.pins.map(p=>p.y)]));
   for (const rotation of [0,90,180,270]) {
     const relative=parts.map(c=>{
       const local=cap.layoutSnapshot.find(s=>s.designator===c.designator)?.pcb;
@@ -69,7 +71,7 @@ export function pack(cap:SubsystemCapsule,removed:string[],context:Context) {
     if (!anchor) continue;
     const placements:Placement[]=parts.map((c,i)=>{
       const p=relative[i]!;
-      return {ref:c.designator,schematic:{...c.schematic,x:c.schematic.x+dx},
+      return {ref:c.designator,schematic:{...c.schematic,x:c.schematic.x+dx,y:c.schematic.y+dy},
         pcb:{...p,x:p.x+anchor.x,y:p.y+anchor.y}};
     });
     return {rotation,anchor,gap,width:rect.right-rect.left,height:rect.top-rect.bottom,placements};
