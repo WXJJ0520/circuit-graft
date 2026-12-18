@@ -1,5 +1,5 @@
 // 仅替换进程边界，实际读盘检查 --code-file 内容、清理和会话所有权。
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { existsSync, readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
@@ -75,18 +75,19 @@ it('完整流程只打开英文副本，关闭后校验，再同步到中文工�
   const order: string[] = [];
   try {
     mkdirSync(project);
+    writeFileSync(join(project,'原索引.eprj3'),'{}\n','utf8');
     writeFileSync(join(project, 'a.esch2'), '原图|\r\n', 'utf8');
     call.mockImplementation(([cmd, ...args]: string[]) => {
       order.push(cmd!);
       if (cmd === 'open') {
         copy = args[args.indexOf('--path') + 1]!;
         expect(copy).toMatch(/^[\x21-\x7e]+\/board\.eprj3$/);
-        expect(readFileSync(join(copy, 'a.esch2'), 'utf8')).toBe('原图|\n');
+        expect(readFileSync(join(dirname(copy), 'a.esch2'), 'utf8')).toBe('原图|\n');
         return { ok: true, value: { sessionId: 'test' } };
       }
       if (cmd === 'invoke') {
         const code = readFileSync(args[args.indexOf('--code-file') + 1]!, 'utf8');
-        if (code === 'return 42;') writeFileSync(join(copy, 'a.esch2'), '改图|\r\n', 'utf8');
+        if (code === 'return 42;') writeFileSync(join(dirname(copy), 'a.esch2'), '改图|\r\n', 'utf8');
         return { ok: true, value: 42 };
       }
       if (cmd === 'session') return { ok: true, value: { status: 'closed' } };

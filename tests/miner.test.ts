@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it, vi } from 'vitest';
 import { enhance, parseSemantics } from '../src/miner/enhance.js';
-import { partition } from '../src/miner/partitioner.js';
+import { mergeUnits } from '../src/miner/extractor.js';
+import { nominal, supply, partition } from '../src/miner/partitioner.js';
 import type { Component, Net, ProjectGraph } from '../src/miner/types.js';
 
 /** 仅构造测试输入，不在这里决定网络边界或元件角色。 */
@@ -110,4 +111,29 @@ it('模拟增强请求保留 caseId 与摘要，模型输出非法时退回原�
   } finally {
     await rm(dir,{recursive:true,force:true});
   }
+});
+
+it('带前缀或小数的供电轨能识别为电源且电压准确', () => {
+  for (const [name,v] of Object.entries({VCC_5V:5,VDD_3V3:3.3,'VDD_3.3V':3.3,VIN_24V:24,PWR_12V:12,SYS_2V5:2.5,'+1V8':1.8})) {
+    expect(supply.test(name)).toBe(true);
+    expect(nominal(name)).toBe(v);
+  }
+});
+
+it('允许一层模型围栏，拒绝围栏外指令', () => {
+  const data = {summary:'稳压器',supplyRanges:[],voltageWarnings:[]};
+  const block = '```json\n'+JSON.stringify(data)+'\n```';
+  expect(parseSemantics(block,[])).toEqual(data);
+  expect(()=>parseSemantics('说明'+block,[])).toThrow();
+});
+
+it('分体运放合并引脚与共用电源，保持第一个单元位置', () => {
+  const a = fixture().components[0]!;
+  const b = {...a,designator:'U1B',pins:[a.pins[0]!,{...a.pins[1]!,number:'8'}]};
+  a.designator='U1A';
+  const warnings:string[]=[];
+  const units = mergeUnits([a,b],new Set(['A/U1']),warnings);
+  expect(units.map(c=>c.designator)).toEqual(['U1']);
+  expect(units[0]!.pins).toHaveLength(6);
+  expect(warnings[0]).toContain('合并');
 });

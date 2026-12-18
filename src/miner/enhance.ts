@@ -12,9 +12,16 @@ function validText(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= 2000;
 }
 
-/** 接受纯 JSON，拒绝 Markdown 包裹、非中文摘要、隐式类型转换或不合理的范围顺序。 */
+/** 仅允许整段被单个围栏包住，不截取解释文字中可能出现的 JSON 片段。 */
+export function parseModelJson(text: string): unknown {
+  const trimmed = text.trim();
+  const block = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(trimmed);
+  return JSON.parse(block?.[1] ?? trimmed);
+}
+
+/** 解析后继续校验中文、字段白名单和电压区间。 */
 export function parseSemantics(json: string, rails: string[]): Semantics {
-  const value: unknown = JSON.parse(json);
+  const value: unknown = parseModelJson(json);
   if (!fields(value,['summary','supplyRanges','voltageWarnings'])
       || !validText(value.summary) || !/[\u4e00-\u9fff]/.test(value.summary)
       || !Array.isArray(value.voltageWarnings) || !value.voltageWarnings.every(validText)

@@ -2,7 +2,8 @@
 import type { Component, Net, Port, Pose, ProjectGraph, Role, SubsystemCapsule } from './types.js';
 
 const ground = /^(?:[ADPS]?GND\d*|VSS|0V|EARTH)$/i;
-const supply = /^(?:\+?\d+(?:\.\d+)?V\d*|[AD]?V(?:CC|DD|IN|OUT|BUS|BAT|REF)\w*|V[+-])$/i;
+const railVoltage = /^(?:(?:[AD]?V(?:CC|DD|IN|OUT|BUS|BAT|REF)|PWR|SYS)_)?\+?(\d+(?:\.\d+)?)V(\d*)$/i;
+export const supply = /^(?:(?:(?:PWR|SYS|[AD]?V(?:CC|DD|IN|OUT|BUS|BAT|REF))_)?\+?\d+(?:\.\d+)?V\d*|[AD]?V(?:CC|DD|IN|OUT|BUS|BAT|REF)\w*|V[+-])$/i;
 const bus = /(?:^|[_./-])(?:SDA|SCL|TXD?|RXD?|MISO|MOSI|SCK|CAN[HL]|USB[_-]?D[PM+-])\d*$/i;
 const signals = (c: Component) => [...new Set(c.pins.map(p => p.net).filter(Boolean))];
 const power = (net: string) => ground.test(net) || supply.test(net);
@@ -90,9 +91,9 @@ function relative(c: Pose, origin: Pose) {
 }
 
 /** 只解析网名明示的标称电压。VCC、VBUS 等不带数值的名字不等于特定电压。 */
-function nominal(net: string): number | null {
+export function nominal(net: string): number | null {
   if (ground.test(net)) return 0;
-  const m = /^\+?(\d+(?:\.\d+)?)V(\d*)$/i.exec(net);
+  const m = railVoltage.exec(net);
   return m ? Number(m[1] + (m[2] ? '.' + m[2] : '')) : null;
 }
 

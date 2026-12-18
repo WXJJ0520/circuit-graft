@@ -134,6 +134,37 @@ interface Snapshot {
   warnings: string[];
 }
 
+/** 以实际封装位号为先。只有缺少独立焊盘且存在同组单元时才折叠 U1A/U1B。 */
+export function mergeUnits(parts: Component[], physical: Set<string>, warnings: string[]): Component[] {
+  const merged = new Map<string,Component>();
+  for (const c of parts) {
+    const ref = c.designator;
+    const prefix = c.board + '/';
+    const base = ref.replace(/^(.*\d)[A-Z]$/i,'$1');
+    if (base !== ref && !physical.has(prefix+ref) && (physical.has(prefix+base)
+      || parts.some(p=>p !== c && p.board === c.board && p.designator !== ref &&
+        p.designator.replace(/^(.*\d)[A-Z]$/i,'$1') === base))) c.designator = base;
+    const key = prefix + c.designator;
+    const main = merged.get(key);
+    if (!main) {
+      merged.set(key,c);
+      continue;
+    }
+    if (main.footprint && c.footprint && main.footprint !== c.footprint) {
+      warnings.push(key + ' 物理封装冲突，保留首个器件，需人工复核');
+      continue;
+    }
+    warnings.push(key + ' 合并分体单元 ' + ref + '，保留主单元位姿');
+    for (const pin of c.pins) {
+      const same = main.pins.find(p=>p.number === pin.number);
+      if (!same) main.pins.push(pin);
+      else if (!same.net) same.net = pin.net;
+      else if (pin.net && same.net !== pin.net) warnings.push(key+'.'+pin.number+' 同号引脚网络冲突');
+    }
+  }
+  return [...merged.values()];
+}
+
 /** 位号在板内关联，不能仅按返回顺序关联 PCB。冲突时保留网表连接并发出可复核的提示。 */
 export async function extractGraph(source: string, runner: EdaRunner): Promise<ProjectGraph> {
   let disk: Awaited<ReturnType<typeof readSheets>> | undefined;
@@ -144,15 +175,17 @@ export async function extractGraph(source: string, runner: EdaRunner): Promise<P
   const components: Component[] = [];
   const nets = new Map<string, Net>();
   const placed = new Map(placements.map(p => [p.board + '/' + p.ref, p]));
-  const seen = new Set<string>();
+  const units: Component[] = [];
   for (const { id, sheetId, pageId, ...c } of result.components) {
     const boardId = index.profile?.schematics?.[sheetId]?.board;
     c.board ||= index.profile?.boards?.[boardId]?.title || (index.pcb_count === 1 ? placements[0]?.board : '') || sheetId;
     const key = c.board + '/' + c.designator;
-    if (seen.has(key)) throw new Error('板内存在重名或多单元器件，无法无歧义关联 ' + key);
-    seen.add(key);
     const ref = refs.get(pageId + '/' + id);
     if (ref && ref !== c.designator) warnings.push(key + ' 源文件与画布位号不一致');
+    units.push(c);
+  }
+  for (const c of mergeUnits(units,new Set(placed.keys()),warnings)) {
+    const key = c.board + '/' + c.designator;
     const placement = placed.get(key);
     if (placement) c.pcb = placement.pcb;
     else warnings.push(key + ' 无匹配 PCB 位姿');

@@ -11,7 +11,15 @@ export const binary = /\.(png|jpe?g|webp|pdf|zip|woff2|step|stp|wrl|obj|stl|glb|
 function clean(name: string, data: Buffer): Buffer {
   // 空文档是编辑器创建的占位文件，没有任何记录需要追加分隔符。
   if (!data.length || binary.test(name)) return data;
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(data).replace(/\r\n?/g, '\n');
+  let text = new TextDecoder('utf-8', { fatal: true }).decode(data).replace(/\r\n?/g, '\n');
+  // 4.1.128 保存 PCB 时这三种视图行偶尔只有颜色，官方严格校验又要求 display。
+  // 只补缺省的可见标记，不覆盖显式隐藏的设置，也不放宽校验级别。
+  if (/\.epcb2$/i.test(name)) {
+    text = text.split('\n').map(line => {
+      if (!line.startsWith('{"type":"PRIMITIVE"') || !/DRC|PROHIBITEDREGION|PARTITION/.test(line)) return line;
+      return line.replace(/\|\|\{"color":("#[\da-fA-F]{6}")\}(\|?)$/, '||{"display":true,"color":$1}$2');
+    }).join('\n');
+  }
   if (text.includes('\0')) throw new Error('疑似未知二进制文件，停止同步 ' + name);
   if (/\.(json|eprj3)$/i.test(name)) JSON.parse(text);
   if (!stream.test(name)) return Buffer.from(text, 'utf8');
@@ -93,6 +101,7 @@ export class WorkspaceSandbox {
     private readonly source: string,
     readonly directory: string,
     private readonly original: Map<string, string>,
+    private readonly index: string,
   ) {}
 
   get project(): string {
@@ -100,7 +109,16 @@ export class WorkspaceSandbox {
   }
 
   /** 真实工程的入口是目录内的 JSON 索引。只拷贝索引和设计子目录，避免带入同层无关文件。 */
-  static async forInspection(input: string): Promise<WorkspaceSandbox> {
+  static forInspection(input: string) {
+    return this.prepare(input, false);
+  }
+
+  /** 编辑与读取使用同一入口，写模式额外保留完整目录和原始摘要。 */
+  static create(input: string) {
+    return this.prepare(input, true);
+  }
+
+  private static async prepare(input: string, writable: boolean): Promise<WorkspaceSandbox> {
     const path = resolve(input);
     const stat = await lstat(path);
     if (!stat.isFile() && !stat.isDirectory()) throw new Error('拒绝链接或特殊文件');
@@ -110,35 +128,26 @@ export class WorkspaceSandbox {
     const index = indexes[0];
     if (!index || indexes.length !== 1 || !/\.eprj3$/i.test(index)) throw new Error('请指定唯一的 .eprj3 工程索引');
     const root = await sandboxRoot(source);
-    const directory = await mkdtemp(join(root, 'read-'));
-    const work = new WorkspaceSandbox(source, directory, new Map());
+    if (writable && (files.includes('.git') || files.filter(f => /\.eprj3$/i.test(f)).length !== 1)) {
+      throw new Error('写入需要独立的单工程目录');
+    }
+    const directory = await mkdtemp(join(root, writable ? 'edit-' : 'read-'));
     try {
-      await snapshot(join(source, index), work.project);
-      for (const name of files) {
-        if (/^(sch|pcb|panel|lib|libraries|assets|models|fonts)$/i.test(name)) {
-          await snapshot(join(source, name), join(directory, name));
+      const original = writable ? await snapshot(source, directory) : new Map<string,string>();
+      const work = new WorkspaceSandbox(source, directory, original, index);
+      if (writable) {
+        if (index !== 'board.eprj3') await rename(join(directory,index),work.project);
+      } else {
+        await snapshot(join(source,index),work.project);
+        for (const name of files) {
+          if (/^(sch|pcb|panel|lib|libraries|assets|models|fonts)$/i.test(name)) {
+            await snapshot(join(source,name),join(directory,name));
+          }
         }
       }
       return work;
     } catch (error) {
-      await work.dispose();
-      throw error;
-    }
-  }
-
-  /** 拷入时先做字节检查，遇到异常直接回收本次临时目录，绝不改写原件。 */
-  static async create(source: string): Promise<WorkspaceSandbox> {
-    const path = resolve(source);
-    if (!/\.eprj3$/i.test(path) || !(await lstat(path)).isDirectory()) {
-      throw new Error('需要真实的 .eprj3 工程目录');
-    }
-    const root = await sandboxRoot(path);
-    const dir = await mkdtemp(join(root, 'cg-'));
-    try {
-      const original = await snapshot(path, join(dir, 'board.eprj3'));
-      return new WorkspaceSandbox(path, dir, original);
-    } catch (error) {
-      await rm(dir, { recursive: true, force: true });
+      await rm(directory,{recursive:true,force:true});
       throw error;
     }
   }
@@ -146,8 +155,19 @@ export class WorkspaceSandbox {
   /** 校验只读的净化副本。中文内部文件名仅在校验时使用英文别名，工程内引用保持原样。 */
   async syncBack(validate: (file: string) => Promise<void>): Promise<void> {
     if (!this.original.size) throw new Error('只读沙箱禁止回写');
-    const ready = await mkdtemp(join(this.directory, 'ready-'));
-    const updated = await snapshot(this.project, ready);
+    // 校验副本与工程目录必须同级，否则递归复制会把工作区自身也加入工程。
+    const ready = await mkdtemp(join(dirname(this.directory), 'ready-'));
+    try {
+      if (this.index !== 'board.eprj3') await rename(this.project,join(this.directory,this.index));
+      const updated = await snapshot(this.directory, ready);
+      await this.replace(ready,updated,validate);
+    } finally {
+      await rm(ready,{recursive:true,force:true});
+    }
+  }
+
+  /** 先核对全部原件仍在，再逐流验证并在源盘替换目录。 */
+  private async replace(ready: string, updated: Map<string,string>, validate: (file:string) => Promise<void>) {
     for (const key of this.original.keys()) {
       if (!updated.has(key)) throw new Error('副本缺少原文件，拒绝覆盖 ' + key);
     }

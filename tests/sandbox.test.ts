@@ -13,6 +13,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'cg-test-'));
   source = join(root, '中文 目录', '传感器.eprj3');
   await mkdir(source, { recursive: true });
+  await writeFile(join(source,'传感器.eprj3'),'{}\n','utf8');
 });
 
 afterEach(async () => {
@@ -30,8 +31,8 @@ it.each(['esch2', 'epcb2', 'epan2'])('双向净化 %s 并保留中文内容和�
   await writeFile(join(source, 'logo.png'), picture);
   work = await WorkspaceSandbox.create(source);
   expect(work.project).toMatch(/^[\x21-\x7e]+$/);
-  expect(await readFile(join(work.project, name), 'utf8')).toBe('首行|\n次行|\n');
-  await writeFile(join(work.project, name), '\uFEFF修改|\r\n', 'utf8');
+  expect(await readFile(join(work.directory, name), 'utf8')).toBe('首行|\n次行|\n');
+  await writeFile(join(work.directory, name), '\uFEFF修改|\r\n', 'utf8');
   const validate = vi.fn(async (file: string) => {
     expect(file).toMatch(/^[\x21-\x7e]+$/);
     expect(await readFile(file, 'utf8')).toBe('修改|\n');
@@ -83,7 +84,7 @@ it('空文档与三维模型逐字节保留，空流不送格式校验器', asyn
 
 it('输出目录和工作沙箱均不得指向源工程内部，拒绝时不创建子目录', async () => {
   await expect(guardOutput(source,join(source,'new','logs'))).rejects.toThrow('禁止向源工程');
-  const index = join(source,'test.eprj3');
+  const index = join(source,'传感器.eprj3');
   await writeFile(index,'{}\n','utf8');
   await expect(guardOutput(index,source)).rejects.toThrow('禁止向源工程');
 });

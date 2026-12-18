@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import type { SubsystemCapsule } from '../src/miner/types.js';
-import { mkdtemp, rm, writeFile, readdir, readFile } from 'node:fs/promises';
+import { cp, rename, mkdtemp, rm, writeFile, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { locateClient } from '../src/bridge/locator.js';
@@ -87,3 +87,30 @@ it.runIf(process.env.CIRCUIT_GRAFT_LIVE === '1')('真机 mine 复合源板，核
     expect(await directoryHash(source)).toBe(before);
   }
 },240000);
+
+it.runIf(process.env.CIRCUIT_GRAFT_LIVE === '1')('真机 edit 写入临时副本，恢复中文索引并核对落盘', async () => {
+  const dir = await mkdtemp(join(await sandboxRoot(),'write-test-'));
+  const source = join(dir,'中文测试.eprj3');
+  const index = join(source,'源板.eprj3');
+  try {
+    await cp('fixtures/donor-hub.eprj3',source,{recursive:true});
+    await rename(join(source,'donor-hub.eprj3'),index);
+    const runner = new EdaRunner((await locateClient()).bin);
+    const open = `
+      const pcb = (await eda.dmt_Pcb.getAllPcbsInfo())[0];
+      const tab = await eda.dmt_EditorControl.openDocument(pcb.uuid);
+      if (!await eda.dmt_EditorControl.waitForDocumentReady(tab)) throw Error('PCB 未就绪');
+      await eda.dmt_EditorControl.activateDocument(tab);
+      const part = (await eda.pcb_PrimitiveComponent.getAll()).find(c=>c.getState_Designator()==='U1');
+    `;
+    await runner.edit(index,open + `
+      await eda.pcb_PrimitiveComponent.modify(part.getState_PrimitiveId(),{x:1020});
+      if (!await eda.pcb_Document.save()) throw Error('保存失败');
+      return true;
+    `);
+    expect(await readdir(source)).toContain('源板.eprj3');
+    expect(await runner.inspect(source,open+'return part.getState_X();')).toBe(1020);
+  } finally {
+    await rm(dir,{recursive:true,force:true});
+  }
+},150000);

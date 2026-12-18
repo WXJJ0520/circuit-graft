@@ -101,6 +101,19 @@ export class EdaRunner {
     if (result.ok !== true) throw new Error('工程格式校验失败 ' + (result.problems?.[0]?.message ?? file));
   }
 
+  private async ready(id:string) {
+    // 刚打开时 notLoaded 会立即返回 false。只轮询只读就绪状态，不重放提取脚本。
+    await this.invoke(id, `
+      const deadline = Date.now() + 30000;
+      do {
+        if (await eda.dmt_Project.waitForReady(undefined, 3000)
+            && await eda.dmt_Project.getCurrentProjectInfo()) return true;
+        await new Promise(resolve => setTimeout(resolve, 200));
+      } while (Date.now() < deadline);
+      throw new Error("工程加载超时");
+    `);
+  }
+
   /** 只读提取仅在独立副本中运行；即使编辑器自动保存或脚本异常，也没有回写路径。 */
   async inspect<T>(source: string, script: string, readCopy?: (dir: string) => Promise<void>): Promise<T> {
     const work = await WorkspaceSandbox.forInspection(source);
@@ -108,16 +121,7 @@ export class EdaRunner {
       await readCopy?.(work.directory);
       const id = await this.open(work);
       try {
-        // 刚打开时 notLoaded 会立即返回 false。只轮询只读就绪状态，不重放提取脚本。
-        await this.invoke(id, `
-          const deadline = Date.now() + 30000;
-          do {
-            if (await eda.dmt_Project.waitForReady(undefined, 3000)
-                && await eda.dmt_Project.getCurrentProjectInfo()) return true;
-            await new Promise(resolve => setTimeout(resolve, 200));
-          } while (Date.now() < deadline);
-          throw new Error("工程加载超时");
-        `);
+        await this.ready(id);
         return await this.invoke<T>(id, script);
       } finally {
         await this.close(id);
@@ -135,7 +139,7 @@ export class EdaRunner {
       const id = await this.open(work);
       let result: T;
       try {
-        await this.invoke(id, 'if (!await eda.dmt_Project.waitForReady(undefined, 30000)) throw new Error("工程未就绪");');
+        await this.ready(id);
         result = await this.invoke<T>(id, script);
         if (result && typeof result === 'object' && 'ok' in result && result.ok === false) {
           throw new Error('脚本报告操作失败，已取消同步');
