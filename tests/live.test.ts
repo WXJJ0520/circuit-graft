@@ -114,3 +114,69 @@ it.runIf(process.env.CIRCUIT_GRAFT_LIVE === '1')('真机 edit 写入临时副本
     await rm(dir,{recursive:true,force:true});
   }
 },150000);
+
+// 用真机 CLI 执行四项立项验收，正常项目仅写临时目录，异常用例故意选择原地模式核验零变化。
+it.runIf(process.env.CIRCUIT_GRAFT_LIVE === '1').each([
+  ['mcu-bare','U1',10,0],
+  ['sensor-host-3v3','U2',7,0],
+  ['narrow-2v5','U3',7,90],
+  ['industrial-24v','U3',0,0],
+] as const)('真机双端移植 %s',async (name,anchor,total,rotation)=>{
+  const root=await mkdtemp(join(await sandboxRoot(),'accept-'));
+  const donor=join('fixtures','donor-hub.eprj3');
+  const source=join('fixtures','targets',name+'.eprj3');
+  const target=join(root,'测试目标.eprj3');
+  const output=join(root,'result.eprj3');
+  await cp(source,target,{recursive:true});
+  const before=await directoryHash(target), donorBefore=await directoryHash(donor);
+  const inPlace=name==='industrial-24v' || name==='sensor-host-3v3';
+  try {
+    const runner=new EdaRunner((await locateClient()).bin);
+    const check=await WorkspaceSandbox.forInspection(target);
+    try {
+      await runner.validate(join(check.directory,'sch/Main/P1.esch2'));
+      await runner.validate(join(check.directory,'pcb/PCB1.epcb2'));
+    } finally {
+      await check.dispose();
+    }
+    const {stdout}=await promisify(execFile)(process.execPath,['dist/cli/index.js','graft',donor,target,'--anchor',anchor,
+      ...(inPlace?['--in-place']:['--out-project',output]),
+      ...(name==='narrow-2v5'?['--target-vout','2.5']:[])],{encoding:'utf8',windowsHide:true,timeout:300000});
+    const plan=JSON.parse(stdout);
+    expect(await directoryHash(donor)).toBe(donorBefore);
+    if (!total) {
+      expect(plan).toMatchObject({blocked:true,written:false,layout:null,
+        risk:{code:'INPUT_OVERVOLTAGE',pin:'3',rail:'VIN_24V',appliedV:24,limitV:15,excessV:9}});
+      expect(plan.risk.alternatives[0].maxInputV).toBeGreaterThan(24);
+      expect(await directoryHash(target)).toBe(before);
+      return;
+    }
+    if (!inPlace) expect(await directoryHash(target)).toBe(before);
+    else expect(await directoryHash(target)).not.toBe(before);
+    expect(plan).toMatchObject({blocked:false,written:true,layout:{rotation},
+      verification:{verified:true,components:total,coordinateError:0,netMismatches:0}});
+    const dest=inPlace?target:output;
+    const page=await readFile(join(dest,'sch/Main/P1.esch2'),'utf8');
+    const pcb=await readFile(join(dest,'pcb/PCB1.epcb2'),'utf8');
+    expect(page+pcb).not.toMatch(/\r|\uFEFF/);
+    expect(plan.designatorMap[anchor]).not.toBe(anchor);
+    if (anchor==='U1') {
+      expect(plan.netMap).toMatchObject({TX:'MCU_RX',RX:'MCU_TX',V3:'3V3','5V':'3V3'});
+      expect(plan.netMap.XI).toMatch(/^CG_/);
+      expect(plan.layout.placements).toHaveLength(8);
+    } else if (anchor==='U2') {
+      expect(plan.removed).toEqual(['R1','R2']);
+      expect(plan.changes.R3).toMatchObject({value:'470R',lcscId:'C23179'});
+      expect(plan.calculations.led.current).toBeCloseTo(.0031);
+      expect(plan.netMap).toMatchObject({SDA:'SDA',SCL:'SCL'});
+      for (const text of [page,pcb]) expect(text).toContain('C23179');
+    } else {
+      expect(plan.calculations.feedback).toMatchObject({mode:'floating_adj',ref:1.25,high:330,low:330,output:2.5,error:0});
+      for (const ref of ['R4','R5']) expect(plan.changes[ref].lcscId).toBe('C23138');
+      expect(plan.layout.width+2*plan.layout.gap).toBeLessThanOrEqual(plan.context.outline.right);
+      expect(plan.layout.height+2*plan.layout.gap).toBeGreaterThan(plan.context.outline.right);
+    }
+  } finally {
+    await rm(root,{recursive:true,force:true});
+  }
+},360000);

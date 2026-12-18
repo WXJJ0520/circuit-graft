@@ -10,7 +10,7 @@
 
 CircuitGraft 计划把元件、连线和接口约束作为一个子系统一起移植。模型负责提出候选方案，确定性规则负责阻止已知冲突。最终要让使用者能逐项复核哪些器件被复制、哪些网络被重命名、哪些风险阻止了写入。
 
-**当前为 Phase 2。** 已能从本地工程只读挖掘子系统，输出接口和原理图、PCB 相对布局。目标板写入、参数重算、耐压阻断和双端 DRC 仍属后续阶段。
+**当前为 Phase 3。** 已支持只读挖掘、跨板电气规划、越限拦截、原理图和 PCB 局部布局迁移。双端 DRC 自动修复及五家模型真机联测留在 Phase 4。
 
 ## 四阶段架构
 
@@ -41,7 +41,7 @@ npm test
 
 `npm run doctor` 和 `npm run api-probe` 分别对应 `circuit-graft doctor` 和 `circuit-graft api-probe`，无需全局安装。自检会报告可执行文件、版本、模式、桥接连接与版本匹配、沙箱读写结果。若桥接未连接，请先打开桌面客户端再自检。探测命令从本机文档检查工程、原理图、PCB 和文件系统类的方法列表，不会操作用户电路。
 
-普通测试包含模拟 CLI、真实文件读写和模型协议测试。若要一并执行真机测试，在 PowerShell 的当前进程内运行以下命令。测试会创建独立无界面会话，运行超过 32 KB 的脚本，关闭该会话，再验证合法和错误的文档流，以及复合源板只读挖掘。
+普通测试包含模拟 CLI、真实文件读写和模型协议测试。若要一并执行真机测试，在 PowerShell 的当前进程内运行以下命令。测试会创建独立无界面会话，运行超过 32 KB 的脚本，关闭该会话，再验证合法和错误的文档流，以及源板只读挖掘、临时副本写回和四个双端迁移样例。
 
 ```powershell
 $env:CIRCUIT_GRAFT_LIVE = '1'
@@ -85,18 +85,50 @@ node dist/cli/index.js mine fixtures/donor-hub.eprj3/donor-hub.eprj3 --anchor LM
 | U2 · LM75A | 6 | 5V 供电，SDA/SCL 上拉 R1、R2，限流 R3 与 LED1，旁路 C5 |
 | U3 · AMS1117-ADJ | 5 | 5V 输入和 3V3 输出，反馈分压 R4、R5，滤波 C6、C7，夹具耐压参数 15V |
 
-真机测试通过 `format validate` 检查两份流文件，并对比挖掘前后源目录的 SHA-256。当前仅用这块自建板完成整链验证。含重复位号的多单元器件会报错，缺 PCB 或网表不完整的工程须检查告警。共用电源的无源器件归属是启发式判断，建议复核。
+真机测试通过 `format validate` 检查两份流文件，并对比挖掘前后源目录的 SHA-256。多单元符号会合并引脚并记录提示。缺 PCB 或网表不完整的工程须检查告警。共用电源的无源器件归属是启发式判断，建议复核。
+
+## Phase 3 · 规划与双端迁移
+
+先执行 `npm run build` 并确认专业版处于半离线模式。以下示例从仓库根目录运行，使用新的文件名和目录名。每个命令都独立读取工程。
+
+```sh
+node dist/cli/index.js plan fixtures/donor-hub.eprj3 fixtures/targets/mcu-bare.eprj3 --anchor U1 --out uart-plan.json
+node dist/cli/index.js graft fixtures/donor-hub.eprj3 fixtures/targets/mcu-bare.eprj3 --anchor U1 --out-project uart.eprj3 --report uart.json
+node dist/cli/index.js graft fixtures/donor-hub.eprj3 fixtures/targets/sensor-host-3v3.eprj3 --anchor U2 --out-project sensor.eprj3 --report sensor.json
+node dist/cli/index.js graft fixtures/donor-hub.eprj3 fixtures/targets/narrow-2v5.eprj3 --anchor U3 --target-vout 2.5 --out-project supply.eprj3 --report supply.json
+node dist/cli/index.js plan fixtures/donor-hub.eprj3 fixtures/targets/industrial-24v.eprj3 --anchor U3 --out risk.json
+```
+
+- `plan` 只读扫描，`--out` 指定计划文件。省略文件参数时，JSON 输出到标准输出。
+- `graft` 要求在 `--out-project <新目录.eprj3>` 和 `--in-place` 中二选一。原地模式会替换整个目标工程目录，请先关闭原工程，确认目标是独立工程目录。建议优先使用新目录。`--report` 指定审计报告，已有文件不会覆盖。
+- `blocked: true` 表示安全护栏已拒绝移植，`written: false` 表示未写工程。调用者应检查这两个字段。写入前先校验全部非空设计流，再用无界面会话重开待提交副本，核对原器件、新位号、网表、焊盘、参数和双端坐标。检查失败不提交。
+- `--target-vout` 以 V 指定稳压器的目标输出。分压计算区分浮动基准和接地基准，以标称值计算，不包含器件容差、调整端电流和温漂。
+- 默认无需模型。仅当显式传入 `--vendor` 和 `--model` 且 UART 名称不明确时，才允许模型根据目标网名建议配对。确定性规则会复核名称与方向。仅对有权向相应厂商共享网名的工程启用。
+- 0603 阻容优先调用系统库，用封装、标称值或公开料号检索。报告的 `live_search` 表示真机命中，`basic_library_fallback` 表示使用已核对的基础库记录。可复核 [470 Ω · C23179](https://jlcpcb.com/partdetail/0603WAF4700T5E/C23179) 与 [330 Ω · C23138](https://jlcpcb.com/partdetail/0603WAF3300T5E/C23138)。匹配仅覆盖标称值与封装，实际选型仍需核对耐压、额定功率、温漂和库存。
+
+### V4.1.128 夹具验收记录
+
+| 目标工程 | 实测结果 | 写入后器件总数 |
+| --- | --- | ---: |
+| `mcu-bare` | U1 避让至 U2，TX 接 MCU_RX，RX 接 MCU_TX，V3 与 VCC 同接 3V3，局部布局 0° | 10 |
+| `sensor-host-3v3` | 保留目标上拉，剔除源 R1、R2。红色 LED 按 1.9 V 估算，原 1 kΩ 对应 3.10 mA，理想值 451.61 Ω，选 470 Ω（C23179），约 2.98 mA，0° | 7 |
+| `narrow-2v5` | 上 240 Ω、下 390 Ω 验算 3.28125 V。浮动基准 1.25 V，调整为两只 330 Ω（C23138），标称 2.5 V。局部旋转 90° 后为 300 × 360 mil，板宽 350 mil | 7 |
+| `industrial-24v` | IN 脚 3 的 15 V 夹具限值被 VIN_24V 超出 9 V。写入前阻断，目标目录 SHA-256 不变 | 无写入 |
+
+过压报告列出 [LM2596](https://www.ti.com/product/LM2596) 与 [TPS5430](https://www.ti.com/product/TPS5430) 等候选降压方案。它们需要重新设计外围和热管理，不能按原引脚替换。CH340G 的 3.3 V 接法可对照[芯片数据手册](https://datasheet.lcsc.com/lcsc/2304140030_WCH-Jiangsu-Qin-Heng-CH340C_C84681.pdf)。
+
+运行 `node scripts/generate-donor.mjs --targets` 可重新生成四套目标夹具。当前移植支持单图页、单 PCB、内嵌库、明确带网名的引脚线段和由第 11 层四条正交线构成的矩形板框。PCB 放置检查器件包围盒和板边，间距按 20 mil 计算。复杂板框、多页移植、自动走线及双端 DRC 修复未覆盖。夹具只用于软件验收，不可据此直接制板。
 
 ## 分阶段验收
 
 | 阶段 | 验收条件 | 状态 |
 | --- | --- | --- |
-| 1 · 工程接入 | 严格编译、自检、长脚本、格式正反例和 API 探测通过 | Windows 真机通过，完整工程回写使用模拟 CLI 验证 |
+| 1 · 工程接入 | 严格编译、自检、长脚本、格式正反例和 API 探测通过 | Windows 真机通过，临时工程写回与重开已验证 |
 | 2 · 子系统挖掘 | 从真实夹具发现三个独立胶囊，提取器件、网络、接口和双端相对布局，源目录哈希不变 | Windows 4.1.128 真机通过 |
-| 3 · 双端迁移 | 完成参数重算、真实料号匹配、网络适配、原理图与 PCB 局部相对布局双端迁移，写入前拦截耐压越限 | 计划 |
+| 3 · 双端迁移 | 完成参数重算、真实料号匹配、网络适配、原理图与 PCB 局部相对布局双端迁移，写入前拦截耐压越限 | Windows 4.1.128 四例通过，双端 DRC 待验收 |
 | 4 · 双端 DRC 闭环 | 运行 `SCH_Drc` / `PCB_Drc`，定位问题、修复并复检，保存四例差异和审计证据 | 计划 |
 
-以下为验收设计，尚无移植结果。数值为测试夹具的预设条件。
+以下保留立项验收要求，Phase 3 实测范围见上表。数值为测试夹具的预设条件。
 
 | 样例 | 输入条件 | 预期验收结果 |
 | --- | --- | --- |

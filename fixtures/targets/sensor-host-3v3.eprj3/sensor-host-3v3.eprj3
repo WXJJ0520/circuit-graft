@@ -1,0 +1,49 @@
+{
+  "name": "sensor-host-3v3",
+  "format": "folder",
+  "content": "CircuitGraft 本地拓扑验收夹具",
+  "boards": [],
+  "ticket": 176,
+  "g_ticket": 176,
+  "pcb_count": 1,
+  "default_sheet": "",
+  "profile": {
+    "boards": {
+      "9be78cb8fe37809e": {
+        "uuid": "9be78cb8fe37809e",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "294370e982c8c72c": {
+        "uuid": "294370e982c8c72c",
+        "name": "Main",
+        "board": "9be78cb8fe37809e",
+        "source": ""
+      }
+    },
+    "sheets": {
+      "aabeb55e6a26c4bd": {
+        "uuid": "aabeb55e6a26c4bd",
+        "title": "P1",
+        "schematic_uuid": "294370e982c8c72c",
+        "zIndex": 1,
+        "source": ""
+      }
+    },
+    "pcbs": {
+      "11060280ae5bfae6": {
+        "uuid": "11060280ae5bfae6",
+        "title": "PCB1",
+        "board": "9be78cb8fe37809e",
+        "parent_uuid": "",
+        "source": ""
+      }
+    },
+    "panels": {},
+    "blockSymbols": {},
+    "simSchematics": {},
+    "simulations": {}
+  }
+}

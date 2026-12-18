@@ -1,0 +1,49 @@
+{
+  "name": "mcu-bare",
+  "format": "folder",
+  "content": "CircuitGraft 本地拓扑验收夹具",
+  "boards": [],
+  "ticket": 147,
+  "g_ticket": 147,
+  "pcb_count": 1,
+  "default_sheet": "",
+  "profile": {
+    "boards": {
+      "476695774471fae3": {
+        "uuid": "476695774471fae3",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "a3c3007e72eb7396": {
+        "uuid": "a3c3007e72eb7396",
+        "name": "Main",
+        "board": "476695774471fae3",
+        "source": ""
+      }
+    },
+    "sheets": {
+      "428376496aa9ebae": {
+        "uuid": "428376496aa9ebae",
+        "title": "P1",
+        "schematic_uuid": "a3c3007e72eb7396",
+        "zIndex": 1,
+        "source": ""
+      }
+    },
+    "pcbs": {
+      "7dedbc5eb8ee6df7": {
+        "uuid": "7dedbc5eb8ee6df7",
+        "title": "PCB1",
+        "board": "476695774471fae3",
+        "parent_uuid": "",
+        "source": ""
+      }
+    },
+    "panels": {},
+    "blockSymbols": {},
+    "simSchematics": {},
+    "simulations": {}
+  }
+}

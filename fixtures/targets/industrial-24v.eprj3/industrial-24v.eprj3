@@ -1,0 +1,49 @@
+{
+  "name": "industrial-24v",
+  "format": "folder",
+  "content": "CircuitGraft 本地拓扑验收夹具",
+  "boards": [],
+  "ticket": 60,
+  "g_ticket": 60,
+  "pcb_count": 1,
+  "default_sheet": "",
+  "profile": {
+    "boards": {
+      "b056ba5a717b5c9e": {
+        "uuid": "b056ba5a717b5c9e",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "41dfcef51751b8aa": {
+        "uuid": "41dfcef51751b8aa",
+        "name": "Main",
+        "board": "b056ba5a717b5c9e",
+        "source": ""
+      }
+    },
+    "sheets": {
+      "90e5e44b95c8e20e": {
+        "uuid": "90e5e44b95c8e20e",
+        "title": "P1",
+        "schematic_uuid": "41dfcef51751b8aa",
+        "zIndex": 1,
+        "source": ""
+      }
+    },
+    "pcbs": {
+      "05f31cfcd01ff8de": {
+        "uuid": "05f31cfcd01ff8de",
+        "title": "PCB1",
+        "board": "b056ba5a717b5c9e",
+        "parent_uuid": "",
+        "source": ""
+      }
+    },
+    "panels": {},
+    "blockSymbols": {},
+    "simSchematics": {},
+    "simulations": {}
+  }
+}

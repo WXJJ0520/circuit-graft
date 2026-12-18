@@ -28,7 +28,11 @@ export async function resolveParts(runner:EdaRunner, values:string[]): Promise<M
       const matches = [];
       for (const q of ${JSON.stringify(requests)}) {
         const filter = q.id ? {supplierId:q.id} : {supplierFootprint:'0603',value:q.value.replace(/R$/,'Ω')};
-        const items = await eda.lib_Device.searchByProperties(filter,undefined,undefined,undefined,10,1);
+        // 系统库服务偶尔长时间不返回。仅限制单个只读请求，保留前面已命中的结果。
+        const items = await Promise.race([
+          eda.lib_Device.searchByProperties(filter,undefined,undefined,undefined,10,1),
+          new Promise(resolve=>setTimeout(()=>resolve([]),8000)),
+        ]);
         matches.push(items.map(item=>{
           const p=item.otherProperty || {};
           return {id:p['Supplier Part'],pack:p['Supplier Footprint'],value:p.Value};

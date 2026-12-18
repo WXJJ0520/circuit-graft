@@ -163,7 +163,11 @@ function verifyGraph(job:Job,graph:ProjectGraph,pcb:Stream) {
         throw Error('回读位姿不符 '+ref+' '+json([p,q]));
       }
     }
-    if (board && actual.pcb && (board.width!==actual.pcb.width || board.height!==actual.pcb.height)) {
+    // 编辑器旋转封装后用浮点三角函数重算包围盒，30 mil 可能回读成 30.000000000000004。
+    // 仅允许尺寸的机器舍入误差。上面的坐标、角度比较不使用任何容差。
+    const mismatch=(a:number,b:number)=>!Number.isFinite(a+b) ||
+      Math.abs(a-b)>8*Number.EPSILON*Math.max(1,Math.abs(a),Math.abs(b));
+    if (board && actual.pcb && (mismatch(board.width,actual.pcb.width) || mismatch(board.height,actual.pcb.height))) {
       throw Error('回读包围盒不符 '+ref);
     }
     if (actual.pcb?.layer!==board?.layer || actual.pins.length!==c.pins.length) throw Error('层或引脚数不符 '+ref);
