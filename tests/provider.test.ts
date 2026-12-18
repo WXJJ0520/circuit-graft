@@ -28,6 +28,8 @@ const cases = [
   ['openai', 'OPENAI_API_KEY', 'api.openai.com'],
   ['deepseek', 'DEEPSEEK_API_KEY', 'api.deepseek.com'],
   ['qwen', 'DASHSCOPE_API_KEY', 'dashscope.aliyuncs.com'],
+  ['glm', 'ZHIPU_API_KEY', 'open.bigmodel.cn'],
+  ['kimi', 'MOONSHOT_API_KEY', 'api.moonshot.cn'],
   ['anthropic', 'ANTHROPIC_API_KEY', 'api.anthropic.com'],
   ['gemini', 'GEMINI_API_KEY', 'generativelanguage.googleapis.com'],
 ] as const;
@@ -101,4 +103,22 @@ it('实测只加载白名单配置，进程优先，不使用本地 UART 回退�
   expect(first.record.outputSha256).toMatch(/^[a-f0-9]{64}$/);
   expect((await measure(capsule,'openai','test-model','UART')).passed).toBe(false);
   expect((await measure(capsule,'openai','test-model','UART')).passed).toBe(true);
+});
+
+it('仅配置百炼密钥时自动激活四家托管模型且凭据严格绑定百炼域名',async()=>{
+  for (const [,env] of cases) vi.stubEnv(env,undefined);
+  await writeFile('.env','DASHSCOPE_API_KEY=mock-bailian\n','utf8');
+  expect(await configured('.env')).toEqual([
+    {vendor:'deepseek',key:'DASHSCOPE_API_KEY',model:'deepseek-v4.1-flash'},
+    {vendor:'qwen',key:'DASHSCOPE_API_KEY',model:'qwen-plus'},
+    {vendor:'glm',key:'DASHSCOPE_API_KEY',model:'glm-5.4'},
+    {vendor:'kimi',key:'DASHSCOPE_API_KEY',model:'kimi-k2.5'},
+  ]);
+  // 验证百炼回退调用 deepseek 时，DASHSCOPE_API_KEY 只发往 dashscope.aliyuncs.com。
+  vi.stubGlobal('fetch',async(url:string,options:RequestInit)=>{
+    expect(new URL(url).hostname).toBe('dashscope.aliyuncs.com');
+    expect(new Headers(options.headers).get('Authorization')).toBe('Bearer mock-bailian');
+    return Response.json({choices:[{message:{content:'百炼托管输出'}}]});
+  });
+  expect(await createProvider('deepseek','deepseek-v4.1-flash').generate('测试')).toBe('百炼托管输出');
 });

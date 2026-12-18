@@ -14,26 +14,41 @@ import { extractGraph } from '../miner/extractor.js';
 import { partition } from '../miner/partitioner.js';
 import type { SubsystemCapsule } from '../miner/types.js';
 
-const providers=[
-  ['openai','OPENAI','gpt-5.4-mini'],['anthropic','ANTHROPIC','claude-sonnet-4-6'],
-  ['gemini','GEMINI','gemini-3.5-flash-lite'],['deepseek','DEEPSEEK','deepseek-flash'],
-  ['qwen','DASHSCOPE','qwen-plus'],
-] as const;
+// 各厂商依次为：厂商标识、环境变量前缀、直连默认模型、可选的阿里云百炼托管默认模型。
+type ProviderSpec = readonly [Vendor, string, string, string?];
+const providers: readonly ProviderSpec[] = [
+  ['openai', 'OPENAI', 'gpt-5.4-mini'],
+  ['anthropic', 'ANTHROPIC', 'claude-sonnet-4-6'],
+  ['gemini', 'GEMINI', 'gemini-3.1-flash-lite'],
+  ['deepseek', 'DEEPSEEK', 'deepseek-chat', 'deepseek-v4.1-flash'],
+  ['qwen', 'DASHSCOPE', 'qwen-plus'],
+  ['glm', 'ZHIPU', 'glm-5', 'glm-5.4'],
+  ['kimi', 'MOONSHOT', 'kimi-k2.5', 'kimi-k2.5'],
+];
 
 /** 只取模型名与密钥，忽略 .env 中的路径和其他开关。已有进程配置优先。 */
 export async function configured(file:URL|string) {
   let env:Record<string,string|undefined>={};
   try {env=parseEnv(await readFile(file,'utf8'));}
   catch (error) {if ((error as NodeJS.ErrnoException).code!=='ENOENT') throw error;}
+  // 进程环境变量优先加载百炼密钥，供 qwen 及未配置直连密钥的百炼托管厂商安全复用。
+  if (process.env.DASHSCOPE_API_KEY===undefined && env.DASHSCOPE_API_KEY) {
+    process.env.DASHSCOPE_API_KEY=env.DASHSCOPE_API_KEY;
+  }
+  const hasBailian=!!process.env.DASHSCOPE_API_KEY?.trim();
   const active=[];
-  for (const [vendor,prefix,fallback] of providers) {
-    const key=prefix+'_API_KEY',modelName=prefix+'_MODEL';
-    const model=process.env[modelName] ?? env[modelName] ?? fallback;
-    if (process.env[key]===undefined && env[key]) process.env[key]=env[key];
-    if (!process.env[key]?.trim()) {
-      console.error(vendor+' 未配置 '+key+'，已跳过');
+  for (const [vendor,prefix,directFallback,bailianFallback] of providers) {
+    const directKey=prefix+'_API_KEY',modelName=prefix+'_MODEL';
+    if (process.env[directKey]===undefined && env[directKey]) process.env[directKey]=env[directKey];
+    const useDirect=!!process.env[directKey]?.trim();
+    const useBailian=!useDirect && !!bailianFallback && hasBailian;
+    if (!useDirect && !useBailian) {
+      console.error(vendor+' 未配置 '+directKey+'，已跳过');
       continue;
     }
+    const key=useDirect?directKey:'DASHSCOPE_API_KEY';
+    const fallback=useDirect?directFallback:bailianFallback!;
+    const model=process.env[modelName] ?? env[modelName] ?? fallback;
     if (!/^[\w.:/-]{1,160}$/.test(model)) throw Error(modelName+' 格式错误');
     active.push({vendor,model,key});
   }

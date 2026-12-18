@@ -188,17 +188,22 @@ node dist/cli/index.js graft fixtures/donor-hub.eprj3 fixtures/targets/mcu-bare.
 
 单独运行 `npm run verify:models` 将向**每家已配置厂商发起两次可能计费的请求**。仅使用公开 U3 夹具的工程摘要和异名 UART 网络，模型需正确提示 15 V 耐压并分别给出可验证的 RX/TX。无密钥跳过，业务校验失败或审计缺失退出非零，成功与失败行都可复制到下表。未配置时全部跳过，退出码为 0，不能计作实测。
 
-从进程或仓库根目录本地 `.env` 获取表中凭据，进程优先。模型覆盖变量依次为 `OPENAI_MODEL`、`ANTHROPIC_MODEL`、`GEMINI_MODEL`、`DEEPSEEK_MODEL`、`DASHSCOPE_MODEL`。默认值见 [benchmark.ts](src/cli/benchmark.ts)，请按账号可用型号调整。只提交审计摘要前 12 位，禁止提交密钥或完整日志。
+从进程或仓库根目录本地 `.env` 获取表中凭据，进程优先。模型覆盖变量依次为 `OPENAI_MODEL`、`ANTHROPIC_MODEL`、`GEMINI_MODEL`、`DEEPSEEK_MODEL`、`DASHSCOPE_MODEL`、`ZHIPU_MODEL`、`MOONSHOT_MODEL`（其中 `deepseek`、`glm`、`kimi` 除原厂直连密钥外，在未配置原厂密钥时亦支持通过 `DASHSCOPE_API_KEY` 走阿里云百炼官方兼容端点调用对应托管模型）。默认值见 [benchmark.ts](src/cli/benchmark.ts)，请按账号可用型号调整。只提交审计摘要前 12 位，禁止提交密钥或完整日志。
 
 `src/llm/provider.ts` 的 `createProvider(vendor, model).generate(prompt, { caseId })` 提供单轮文本调用。仅在明确调用时向所选厂商发起请求，模型名由调用者传入。不要把密钥或非公开工程材料写进仓库。自检、探测和自动测试不需要模型密钥。
 
 | 厂商 / 标识 | 凭据环境变量 | 模型与日期 | 样例 | 结果 / 耗时 | 实测证据 |
 | --- | --- | --- | --- | --- | --- |
-| OpenAI / `openai` | `OPENAI_API_KEY` | 待测 | — | — | 仅模拟验证 |
+| OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-5.4-mini` · 2026-12-18 | U3 | 通过 / 3971 ms | `e8399ca2774f` |
+| OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-5.4-mini` · 2026-12-18 | UART | 通过 / 915 ms | `d26f074cc1d0` |
+| Google Gemini / `gemini` | `GEMINI_API_KEY` | `gemini-3.1-flash-lite` · 2026-12-18 | U3 | 通过 / 1259 ms | `a2eb58043850` |
+| Google Gemini / `gemini` | `GEMINI_API_KEY` | `gemini-3.1-flash-lite` · 2026-12-18 | UART | 通过 / 718 ms | `d26f074cc1d0` |
+| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen-plus` · 2026-12-18 | U3 | 通过 / 5458 ms | `54411c12f5dd` |
+| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen-plus` · 2026-12-18 | UART | 通过 / 683 ms | `d26f074cc1d0` |
 | Anthropic / `anthropic` | `ANTHROPIC_API_KEY` | 待测 | — | — | 仅模拟验证 |
-| Google Gemini / `gemini` | `GEMINI_API_KEY` | 待测 | — | — | 仅模拟验证 |
 | DeepSeek / `deepseek` | `DEEPSEEK_API_KEY` | 待测 | — | — | 仅模拟验证 |
-| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | 待测 | — | — | 仅模拟验证 |
+| 智谱 GLM / `glm` | `ZHIPU_API_KEY` | 待测 | — | — | 仅模拟验证 |
+| 月之暗面 Kimi / `kimi` | `MOONSHOT_API_KEY` | 待测 | — | — | 仅模拟验证 |
 
 真实请求的审计记录追加到本地 `.circuit-graft/runs.jsonl`，可用 `CIRCUIT_GRAFT_LOGDIR` 指定目录。记录可选样例编号、响应文本 SHA-256 摘要、厂商、模型、开始时间、耗时、HTTP 状态和调用是否成功。日志不保存密钥、输入、输出或异常原文，默认不进入 Git。接口调用成功与电路样例验收通过分开记录。
 

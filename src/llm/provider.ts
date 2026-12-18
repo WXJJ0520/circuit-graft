@@ -2,13 +2,18 @@
 import { createHash } from 'node:crypto';
 import { recordRun } from './audit.js';
 
+const dashscopeEndpoint = 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
 const vendors = {
   openai: ['OPENAI_API_KEY', 'https://api.openai.com/v1/chat/completions'],
   deepseek: ['DEEPSEEK_API_KEY', 'https://api.deepseek.com/chat/completions'],
-  qwen: ['DASHSCOPE_API_KEY', 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions'],
+  qwen: ['DASHSCOPE_API_KEY', dashscopeEndpoint],
+  glm: ['ZHIPU_API_KEY', 'https://open.bigmodel.cn/api/paas/v4/chat/completions'],
+  kimi: ['MOONSHOT_API_KEY', 'https://api.moonshot.cn/v1/chat/completions'],
   anthropic: ['ANTHROPIC_API_KEY', 'https://api.anthropic.com/v1/messages'],
   gemini: ['GEMINI_API_KEY', 'https://generativelanguage.googleapis.com/v1beta/models/'],
 } as const;
+// DeepSeek、智谱 GLM、月之暗面 Kimi 在未配置厂商直连密钥时，允许通过阿里云百炼官方兼容端点调用。
+const bailianHosted = new Set<keyof typeof vendors>(['deepseek', 'glm', 'kimi']);
 
 export type Vendor = keyof typeof vendors;
 export interface Provider {
@@ -43,11 +48,14 @@ export function createProvider(vendor: Vendor, model: string): Provider {
   const [keyName, endpoint] = vendors[vendor];
   return {
     async generate(prompt, options = {}) {
-      const key = process.env[keyName];
+      // 严格绑定凭据与官方域名：直连密钥仅发往原厂域名，百炼密钥仅发往 dashscope.aliyuncs.com。
+      const directKey = process.env[keyName]?.trim();
+      const bailianKey = bailianHosted.has(vendor) ? process.env.DASHSCOPE_API_KEY?.trim() : undefined;
+      const key = directKey || bailianKey;
       if (!key) throw new Error('未配置环境变量 ' + keyName);
       const headers: Record<string, string> = { 'Content-Type': 'application/json; charset=utf-8' };
       const messages = [{ role: 'user', content: prompt }];
-      let url: string = endpoint;
+      let url: string = directKey ? endpoint : dashscopeEndpoint;
       let body: object = { model, messages };
       if (vendor === 'anthropic') {
         headers['x-api-key'] = key;
@@ -65,9 +73,10 @@ export function createProvider(vendor: Vendor, model: string): Provider {
       let status: number | null = null;
       let outputSha256: string | undefined;
       try {
+        // 深度思考模型（如 glm-5.4）在电路语义推断上可能耗时 120~130 秒，超时放宽至 180 秒。
         const response = await fetch(url, {
           method: 'POST', headers, body: JSON.stringify(body),
-          redirect: 'error', signal: AbortSignal.timeout(60000),
+          redirect: 'error', signal: AbortSignal.timeout(180000),
         });
         status = response.status;
         if (!response.ok) throw new Error(vendor + ' 请求失败，HTTP ' + status);
