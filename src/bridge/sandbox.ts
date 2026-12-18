@@ -153,21 +153,21 @@ export class WorkspaceSandbox {
   }
 
   /** 校验只读的净化副本。中文内部文件名仅在校验时使用英文别名，工程内引用保持原样。 */
-  async syncBack(validate: (file: string) => Promise<void>): Promise<void> {
+  async syncBack(validate: (file: string) => Promise<void>, verify?: (dir:string)=>Promise<void>, output?:string): Promise<void> {
     if (!this.original.size) throw new Error('只读沙箱禁止回写');
     // 校验副本与工程目录必须同级，否则递归复制会把工作区自身也加入工程。
     const ready = await mkdtemp(join(dirname(this.directory), 'ready-'));
     try {
       if (this.index !== 'board.eprj3') await rename(this.project,join(this.directory,this.index));
       const updated = await snapshot(this.directory, ready);
-      await this.replace(ready,updated,validate);
+      await this.replace(ready,updated,validate,verify,output);
     } finally {
       await rm(ready,{recursive:true,force:true});
     }
   }
 
   /** 先核对全部原件仍在，再逐流验证并在源盘替换目录。 */
-  private async replace(ready: string, updated: Map<string,string>, validate: (file:string) => Promise<void>) {
+  private async replace(ready: string, updated: Map<string,string>, validate: (file:string) => Promise<void>, verify?: (dir:string)=>Promise<void>, output?:string) {
     for (const key of this.original.keys()) {
       if (!updated.has(key)) throw new Error('副本缺少原文件，拒绝覆盖 ' + key);
     }
@@ -180,8 +180,15 @@ export class WorkspaceSandbox {
       await validate(alias);
     }
 
+    // 图纸与焊盘实际回读无误后才允许发布，失败时原目录和输出路径均未触碰。
+    await verify?.(ready);
+    const destination=resolve(output || this.source);
+    if (output) {
+      await guardOutput(this.source,dirname(destination));
+      if (!/\.eprj3$/i.test(destination)) throw Error('输出目录必须以 .eprj3 结尾');
+    }
     // 先在目标盘写完全部文件，规避跨盘 rename 失败和逐文件覆盖留下的半成品。
-    const stage = await mkdtemp(join(dirname(this.source), '.cg-'));
+    const stage = await mkdtemp(join(dirname(destination), '.cg-'));
     const backup = join(stage, 'original');
     let keepBackup = false;
     try {
@@ -191,6 +198,16 @@ export class WorkspaceSandbox {
       if (current.size !== this.original.size ||
           [...current].some(([name, hash]) => this.original.get(name) !== hash)) {
         throw new Error('原工程已被其他程序修改，拒绝覆盖');
+      }
+      if (output) {
+        const filename=basename(destination);
+        if (filename!==this.index) await rename(join(next,this.index),join(next,filename));
+        // 输出路径采用独占创建；拒绝替换已有工程。
+        if ((await readdir(dirname(destination))).some(n=>n.toLowerCase()===filename.toLowerCase())) {
+          throw Error('输出工程已存在');
+        }
+        await rename(next,destination);
+        return;
       }
       await rename(this.source, backup);
       try {

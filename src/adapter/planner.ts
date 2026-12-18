@@ -173,7 +173,8 @@ export async function planElectrical(cap:SubsystemCapsule,target:ProjectGraph,ru
   for (const [ref,key] of requests) {
     const match=matches.get(key);
     if (!match && changes[ref]) throw Error('未找到精确匹配的 0603 料号 '+key);
-    if (match) changes[ref]={...(changes[ref] ?? {original:key,value:key}),...match};
+    const current=parts.find(c=>c.designator===ref)!.value;
+    if (match) changes[ref]={...(changes[ref] ?? {original:current,value:current}),...match};
   }
   return plan;
 }

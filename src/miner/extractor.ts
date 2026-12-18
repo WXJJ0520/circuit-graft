@@ -100,6 +100,7 @@ for (const page of pages) {
       const item = row?.pinInfoMap?.[pin.number];
       const end = wireEnds.get(pin.x+','+pin.y);
       if (item?.net && end && item.net !== end) warnings.push(ref+'.'+pin.number+' 导线与网表不一致');
+      if (strict && (!item || (!item.net && end))) throw Error('网表缺失引脚或网络 '+ref+'.'+pin.number);
       pin.net = item?.net || end || '';
     }
     const foot = c.getState_Footprint();
@@ -166,9 +167,9 @@ export function mergeUnits(parts: Component[], physical: Set<string>, warnings: 
 }
 
 /** 位号在板内关联，不能仅按返回顺序关联 PCB。冲突时保留网表连接并发出可复核的提示。 */
-export async function extractGraph(source: string, runner: EdaRunner): Promise<ProjectGraph> {
+export async function extractGraph(source: string, runner: EdaRunner, readCopy?: (directory:string)=>Promise<void>, strict=false): Promise<ProjectGraph> {
   let disk: Awaited<ReturnType<typeof readSheets>> | undefined;
-  const result = await runner.inspect<Snapshot>(source, collect, async dir => { disk = await readSheets(dir); });
+  const result = await runner.inspect<Snapshot>(source, 'const strict = '+strict+';\n'+collect, async dir => { disk = await readSheets(dir); await readCopy?.(dir); });
   if (!disk || !result.components.length) throw new Error('工程中没有可提取的带位号器件');
   const { refs, index } = disk;
   const { placements, warnings } = result;
@@ -193,6 +194,7 @@ export async function extractGraph(source: string, runner: EdaRunner): Promise<P
     for (const pin of c.pins) {
       const padNet = placement?.pads[pin.number];
       if (pin.net && padNet && pin.net !== padNet) warnings.push(key + '.' + pin.number + ' 两端网络不一致');
+      if (strict && (pin.net || '') !== (padNet || '')) throw Error(key+'.'+pin.number+' 原理图与焊盘网络不一致');
       pin.net ||= padNet || '';
       if (!pin.net) continue;
       const netKey = JSON.stringify([c.board, pin.net]);

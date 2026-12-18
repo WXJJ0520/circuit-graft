@@ -5,7 +5,7 @@ if (Number(process.versions.node.split('.')[0]) < 20) {
   process.exit(1);
 }
 
-// 自检和文档探测独立运行，只有 mine 子命令才会加载提取模块。
+// 自检和文档探测独立运行，按需加载挖掘和移植模块。
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { locateClient } from '../bridge/locator.js';
@@ -38,8 +38,11 @@ async function doctor(runner: EdaRunner): Promise<void> {
 /** API 探测依据当前客户端的文档签名，不将方法收录等同于业务运行成功。 */
 async function main(): Promise<void> {
   const command = process.argv[2];
+  if (command === 'plan' || command === 'graft') {
+    return (await import('./graft.js')).graftCommand(command==='graft',process.argv.slice(3));
+  }
   if (command === 'mine') return (await import('./mine.js')).mine(process.argv.slice(3));
-  if (command !== 'doctor' && command !== 'api-probe') throw new Error('用法：circuit-graft doctor | api-probe | mine');
+  if (command !== 'doctor' && command !== 'api-probe') throw new Error('用法：circuit-graft doctor | api-probe | mine | plan | graft');
   const client = await locateClient();
   console.log('客户端：' + client.bin);
   console.log('专业版版本：' + client.version);
