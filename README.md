@@ -194,16 +194,19 @@ node dist/cli/index.js graft fixtures/donor-hub.eprj3 fixtures/targets/mcu-bare.
 
 | 厂商 / 标识 | 凭据环境变量 | 模型与日期 | 样例 | 结果 / 耗时 | 实测证据 |
 | --- | --- | --- | --- | --- | --- |
-| OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-5.4-mini` · 2026-12-18 | U3 | 通过 / 3971 ms | `e8399ca2774f` |
-| OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-5.4-mini` · 2026-12-18 | UART | 通过 / 915 ms | `d26f074cc1d0` |
-| Google Gemini / `gemini` | `GEMINI_API_KEY` | `gemini-3.1-flash-lite` · 2026-12-18 | U3 | 通过 / 1259 ms | `a2eb58043850` |
-| Google Gemini / `gemini` | `GEMINI_API_KEY` | `gemini-3.1-flash-lite` · 2026-12-18 | UART | 通过 / 718 ms | `d26f074cc1d0` |
-| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen-plus` · 2026-12-18 | U3 | 通过 / 5458 ms | `54411c12f5dd` |
-| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen-plus` · 2026-12-18 | UART | 通过 / 683 ms | `d26f074cc1d0` |
+| OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-5.4-mini` · 2026-12-18 | U3 | 通过 / 3568 ms | `ef277be764d9` |
+| OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-5.4-mini` · 2026-12-18 | UART | 通过 / 1988 ms | `d26f074cc1d0` |
+| Google Gemini / `gemini` | `GEMINI_API_KEY` | `gemini-3.1-flash-lite` · 2026-12-18 | U3 | 通过 / 1854 ms | `45c903aa4cc5` |
+| Google Gemini / `gemini` | `GEMINI_API_KEY` | `gemini-3.1-flash-lite` · 2026-12-18 | UART | 通过 / 794 ms | `d26f074cc1d0` |
+| DeepSeek / `deepseek` | `DASHSCOPE_API_KEY` | `deepseek-v4.1-flash` · 2026-12-18 | U3 | 通过 / 8185 ms | `6d2c18c227c4` |
+| DeepSeek / `deepseek` | `DASHSCOPE_API_KEY` | `deepseek-v4.1-flash` · 2026-12-18 | UART | 通过 / 3197 ms | `d26f074cc1d0` |
+| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen-plus` · 2026-12-18 | U3 | 通过 / 4791 ms | `9f9990326dd0` |
+| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen-plus` · 2026-12-18 | UART | 通过 / 698 ms | `d26f074cc1d0` |
+| 智谱 GLM / `glm` | `DASHSCOPE_API_KEY` | `glm-5.4` · 2026-12-18 | U3 | 通过 / 114399 ms | `6227f476c5f6` |
+| 智谱 GLM / `glm` | `DASHSCOPE_API_KEY` | `glm-5.4` · 2026-12-18 | UART | 通过 / 4324 ms | `d26f074cc1d0` |
+| 月之暗面 Kimi / `kimi` | `DASHSCOPE_API_KEY` | `kimi-k2.5` · 2026-12-18 | U3 | 通过 / 3204 ms | `d8a58cbca967` |
+| 月之暗面 Kimi / `kimi` | `DASHSCOPE_API_KEY` | `kimi-k2.5` · 2026-12-18 | UART | 通过 / 618 ms | `30b4af7e75ed` |
 | Anthropic / `anthropic` | `ANTHROPIC_API_KEY` | 待测 | — | — | 仅模拟验证 |
-| DeepSeek / `deepseek` | `DEEPSEEK_API_KEY` | 待测 | — | — | 仅模拟验证 |
-| 智谱 GLM / `glm` | `ZHIPU_API_KEY` | 待测 | — | — | 仅模拟验证 |
-| 月之暗面 Kimi / `kimi` | `MOONSHOT_API_KEY` | 待测 | — | — | 仅模拟验证 |
 
 真实请求的审计记录追加到本地 `.circuit-graft/runs.jsonl`，可用 `CIRCUIT_GRAFT_LOGDIR` 指定目录。记录可选样例编号、响应文本 SHA-256 摘要、厂商、模型、开始时间、耗时、HTTP 状态和调用是否成功。日志不保存密钥、输入、输出或异常原文，默认不进入 Git。接口调用成功与电路样例验收通过分开记录。
 
