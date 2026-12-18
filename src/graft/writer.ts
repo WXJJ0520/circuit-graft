@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { WorkspaceSandbox } from '../bridge/sandbox.js';
 import type { EdaRunner } from '../bridge/runner.js';
 import type { Component, Pose, ProjectGraph } from '../miner/types.js';
+import { checkCopper, repairBoard, reviewBoard } from '../drc/loop.js';
 import { extractGraph } from '../miner/extractor.js';
 import { readDesign, type Job, type Design, type Stream, type Row } from './project.js';
 
@@ -193,8 +194,13 @@ function verifyGraph(job:Job,graph:ProjectGraph,pcb:Stream) {
   return {components:count,verified:true,coordinateError:0,netMismatches:0};
 }
 
+/** 将检查明细传回 CLI，同时以异常中断同步，避免不合格的工程替换目标板。 */
+export class DrcFailure extends Error {
+  constructor(readonly report:Awaited<ReturnType<typeof reviewBoard>>) { super('双端复检未通过，工程未发布'); }
+}
+
 /** 阻断发生在创建写沙箱之前。格式校验、真机重开与比对均在提交目录前完成。 */
-export async function writeGraft(runner:EdaRunner,job:Job,target:string,output?:string) {
+export async function writeGraft(runner:EdaRunner,job:Job,target:string,output?:string,skipDrc=false,evidenceDir?:string) {
   if (job.plan.blocked || !job.plan.layout) throw Error('安全护栏已阻断写入');
   const work=await WorkspaceSandbox.create(target);
   try {
@@ -206,13 +212,20 @@ export async function writeGraft(runner:EdaRunner,job:Job,target:string,output?:
     await inject(job,host.pcb,work.directory,true,counter);
     index.ticket=index.g_ticket=counter.ticket;
     await writeFile(work.project,json(index,null,2)+'\n','utf8');
+    const initial=skipDrc?undefined:await repairBoard(runner,work.directory,job);
+    let drc:Awaited<ReturnType<typeof reviewBoard>>|undefined;
     let verification!:ReturnType<typeof verifyGraph>;
     await work.syncBack(file=>runner.validate(file),async ready=>{
       let disk!:Design;
       const graph=await extractGraph(ready,runner,async dir=>{disk=await readDesign(dir);},true);
+      checkCopper(host.pcb,disk.pcb);
       verification=verifyGraph(job,graph,disk.pcb);
+      if (initial) {
+        drc=await reviewBoard(runner,ready,initial,evidenceDir);
+        if (!drc.schDrc.passed || !drc.pcbDrc.passed) throw new DrcFailure(drc);
+      }
     },output);
-    return verification;
+    return {verification,...drc};
   } finally {
     await work.dispose();
   }

@@ -116,7 +116,5 @@
 {"type":"NET","ticket":170,"id":"[\"NET\",\"GND\"]"}||{"netType":null,"specialColor":null,"retLine":true,"differentialName":null,"isPositiveNet":false,"equalLengthGroupName":null}|
 {"type":"NET","ticket":171,"id":"[\"NET\",\"SDA\"]"}||{"netType":null,"specialColor":null,"retLine":true,"differentialName":null,"isPositiveNet":false,"equalLengthGroupName":null}|
 {"type":"NET","ticket":172,"id":"[\"NET\",\"SCL\"]"}||{"netType":null,"specialColor":null,"retLine":true,"differentialName":null,"isPositiveNet":false,"equalLengthGroupName":null}|
-{"type":"LINE","ticket":173,"id":"e920c7f021ef3616"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":0,"startY":0,"endX":1600,"endY":0,"width":5}|
-{"type":"LINE","ticket":174,"id":"1aab8b26b3361fe4"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":1600,"startY":0,"endX":1600,"endY":1100,"width":5}|
-{"type":"LINE","ticket":175,"id":"c667ec680ce5986f"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":1600,"startY":1100,"endX":0,"endY":1100,"width":5}|
-{"type":"LINE","ticket":176,"id":"f57f94569efaeb67"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":0,"startY":1100,"endX":0,"endY":0,"width":5}|
+{"type":"POLY","ticket":173,"id":"f7e49a641ae258b1"}||{"locked":false,"zIndex":1,"groupId":0,"layerId":11,"partitionId":null,"netName":"","width":5,"polyType":"BOARD_OUTLINE","path":[0,0,"L",1600,0,1600,1100,0,1100,0,0]}|
+{"type":"LINE","ticket":174,"id":"f67cf4c88f49037e"}||{"partitionId":"","groupId":0,"netName":"3V3","layerId":1,"startX":220,"startY":500,"endX":220,"endY":600,"width":10,"locked":false,"zIndex":-1}|

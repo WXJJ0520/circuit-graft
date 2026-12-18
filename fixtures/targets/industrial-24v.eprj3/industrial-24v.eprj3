@@ -3,8 +3,8 @@
   "format": "folder",
   "content": "CircuitGraft 本地拓扑验收夹具",
   "boards": [],
-  "ticket": 60,
-  "g_ticket": 60,
+  "ticket": 57,
+  "g_ticket": 57,
   "pcb_count": 1,
   "default_sheet": "",
   "profile": {

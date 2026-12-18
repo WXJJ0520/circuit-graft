@@ -36,7 +36,4 @@
 {"type":"PAD_NET","ticket":52,"id":"[\"PAD_NET\",\"1b59c60ce8f5ce59\",\"2\",\"7d76f91c96b6bb4c\"]"}||{"padNet":"GND","padLen":0}|
 {"type":"NET","ticket":55,"id":"[\"NET\",\"VIN_24V\"]"}||{"netType":null,"specialColor":null,"retLine":true,"differentialName":null,"isPositiveNet":false,"equalLengthGroupName":null}|
 {"type":"NET","ticket":56,"id":"[\"NET\",\"GND\"]"}||{"netType":null,"specialColor":null,"retLine":true,"differentialName":null,"isPositiveNet":false,"equalLengthGroupName":null}|
-{"type":"LINE","ticket":57,"id":"2d2fd0cfa12ce0ed"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":0,"startY":0,"endX":1800,"endY":0,"width":5}|
-{"type":"LINE","ticket":58,"id":"f789e8c07ffe0ee8"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":1800,"startY":0,"endX":1800,"endY":1100,"width":5}|
-{"type":"LINE","ticket":59,"id":"daba0c355d5aa4c4"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":1800,"startY":1100,"endX":0,"endY":1100,"width":5}|
-{"type":"LINE","ticket":60,"id":"07e2af5be4263393"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":0,"startY":1100,"endX":0,"endY":0,"width":5}|
+{"type":"POLY","ticket":57,"id":"8af582398137c5d6"}||{"locked":false,"zIndex":1,"groupId":0,"layerId":11,"partitionId":null,"netName":"","width":5,"polyType":"BOARD_OUTLINE","path":[0,0,"L",1800,0,1800,1100,0,1100,0,0]}|

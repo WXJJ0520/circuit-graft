@@ -39,7 +39,12 @@ export async function readDesign(dir:string):Promise<Design> {
     const rows:Row[]=text.trimEnd().split('\n').map(line=>{
       const split=line.indexOf('||');
       if (split<1 || !line.endsWith('|')) throw Error('无法解析文档流 '+path);
-      const header=JSON.parse(line.slice(0,split)),data=JSON.parse(line.slice(split+2,-1));
+      const header=JSON.parse(line.slice(0,split));
+      // 布线器优化会写入只有记录头的撤销行（|||）。原文保留，但不能再当成有效铜线。
+      if (header.id && header.type && line.length===split+3) {
+        return {header:{...header,type:'DELETED'},data:{},line};
+      }
+      const data=JSON.parse(line.slice(split+2,-1));
       if (!header.type || !data || typeof data!=='object') throw Error('不支持的记录 '+path);
       return {header,data,line};
     });

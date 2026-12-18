@@ -96,7 +96,4 @@
 {"type":"NET","ticket":141,"id":"[\"NET\",\"MCU_TX\"]"}||{"netType":null,"specialColor":null,"retLine":true,"differentialName":null,"isPositiveNet":false,"equalLengthGroupName":null}|
 {"type":"NET","ticket":142,"id":"[\"NET\",\"MCU_RX\"]"}||{"netType":null,"specialColor":null,"retLine":true,"differentialName":null,"isPositiveNet":false,"equalLengthGroupName":null}|
 {"type":"NET","ticket":143,"id":"[\"NET\",\"5V\"]"}||{"netType":null,"specialColor":null,"retLine":true,"differentialName":null,"isPositiveNet":false,"equalLengthGroupName":null}|
-{"type":"LINE","ticket":144,"id":"1f3134ceb608bad9"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":0,"startY":0,"endX":1900,"endY":0,"width":5}|
-{"type":"LINE","ticket":145,"id":"0e307d641a3ecb8c"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":1900,"startY":0,"endX":1900,"endY":1200,"width":5}|
-{"type":"LINE","ticket":146,"id":"c48e2ff0b9eaf898"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":1900,"startY":1200,"endX":0,"endY":1200,"width":5}|
-{"type":"LINE","ticket":147,"id":"829145744e5ff682"}||{"locked":false,"zIndex":1,"groupId":"","layerId":11,"netName":"","startX":0,"startY":1200,"endX":0,"endY":0,"width":5}|
+{"type":"POLY","ticket":144,"id":"4e0ed36541682c41"}||{"locked":false,"zIndex":1,"groupId":0,"layerId":11,"partitionId":null,"netName":"","width":5,"polyType":"BOARD_OUTLINE","path":[0,0,"L",1900,0,1900,1200,0,1200,0,0]}|

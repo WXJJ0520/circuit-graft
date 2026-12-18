@@ -55,9 +55,11 @@ export function pack(cap:SubsystemCapsule,removed:string[],context:Context) {
   const origin=cap.anchor.pcb;
   if (!origin || parts.some(c=>!c.pcb || c.page!==cap.anchor.page)) throw Error('需要同页且有完整 PCB 位姿的胶囊');
   const minX=Math.min(...parts.flatMap(c=>[c.schematic.x,...c.pins.map(p=>p.x)]));
-  const dx=context.schematic.right+200-minX;
+  // 文字基线常偏离电气网格。偏移量取整到 10 个原理图单位，避免引入 NETOBJECTONGRID。
+  const dx=Math.ceil((context.schematic.right+200-minX)/10)*10;
   // 以器件和引脚的最高点对齐目标图面；所有线端、标签由写入器跟随同一个偏移量。
-  const dy=context.schematic.top-Math.max(...parts.flatMap(c=>[c.schematic.y,...c.pins.map(p=>p.y)]));
+  const maxY=Math.max(...parts.flatMap(c=>[c.schematic.y,...c.pins.map(p=>p.y)]));
+  const dy=Math.round((context.schematic.top-maxY)/10)*10;
   for (const rotation of [0,90,180,270]) {
     const relative=parts.map(c=>{
       const local=cap.layoutSnapshot.find(s=>s.designator===c.designator)?.pcb;

@@ -53,8 +53,9 @@ async function generate(name,width,heightMil,devices) {
     ['Y1','12MHz','XI XO',840,780,0],
     ['C3','22pF','XI GND',720,780,90],
     ['C4','22pF','XO GND',960,780,90],
-    ['D1','ESD','USB_DP GND',730,960,90],
-    ['D2','ESD','USB_DM GND',730,870,90],
+    // 两个保护管错开晶振电容，旧位置会让焊盘边缘相碰，不能靠放宽间距规则消警。
+    ['D1','ESD','USB_DP GND',610,1000,90],
+    ['D2','ESD','USB_DM GND',610,840,90],
     ['U2','LM75A','SDA SCL ALERT GND GND GND GND 5V',2300,1000,90,
       'SDA SCL OS GND A2 A1 A0 VCC','SOIC-8'],
     ['C5','100nF','5V GND',2120,1050,0],
@@ -142,13 +143,15 @@ async function generate(name,width,heightMil,devices) {
   }
   for(const net of nets)layout+=row('NET',json(['NET',net]),{netType:null,specialColor:null,retLine:true,
     differentialName:null,isPositiveNet:false,equalLengthGroupName:null});
-  // 真实板框为第 11 层的四条首尾闭合线，求解器只读取几何，无需依赖夹具名称。
+  // 4.1.128 极速布线器能识别显式 BOARD_OUTLINE 折线。首尾重复同一点，避免隐式补边。
   if (devices) {
-    const corners=[[0,0],[width,0],[width,heightMil],[0,heightMil]];
-    corners.forEach(([startX,startY],i)=>{
-      const [endX,endY]=corners[(i+1)%4];
-      layout+=row('LINE',uid('outline'+i),{...layer,layerId:11,netName:'',startX,startY,endX,endY,width:5});
-    });
+    layout+=row('POLY',uid('outline'),{...layer,layerId:11,groupId:0,partitionId:null,netName:'',
+      width:5,polyType:'BOARD_OUTLINE',path:[0,0,'L',width,0,width,heightMil,0,heightMil,0,0]});
+  }
+  // 目标板已在顶层连接两颗上拉的 3V3 端。自动布线后须逐字段核对这条已有铜线。
+  if (name==='sensor-host-3v3') {
+    layout+=row('LINE',uid('pullup-link'),{partitionId:'',groupId:0,netName:'3V3',layerId:1,
+      startX:220,startY:500,endX:220,endY:600,width:10,locked:false,zIndex:-1});
   }
   index.ticket=index.g_ticket=ticket;
   await mkdir(join(root,'sch/Main'),{recursive:true});

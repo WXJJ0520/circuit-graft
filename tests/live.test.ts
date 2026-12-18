@@ -155,6 +155,12 @@ it.runIf(process.env.CIRCUIT_GRAFT_LIVE === '1').each([
     else expect(await directoryHash(target)).not.toBe(before);
     expect(plan).toMatchObject({blocked:false,written:true,layout:{rotation},
       verification:{verified:true,components:total,coordinateError:0,netMismatches:0}});
+    expect(plan.schDrc.passed).toBe(true);
+    expect(plan.schDrc.fixedPins.map((p:{designator:string;name:string})=>p.designator+'.'+p.name).sort())
+      .toEqual(anchor==='U1'?['U2.10','U2.11','U2.12','U2.13','U2.14','U2.9']:[]);
+    expect(plan.pcbRoute.ratlinesBefore).toBeGreaterThan(0);
+    expect(plan.pcbRoute.ratlinesAfter).toBe(0);
+    expect(plan.pcbDrc).toMatchObject({passed:true,after:{totalCount:0,violations:[]}});
     const dest=inPlace?target:output;
     const page=await readFile(join(dest,'sch/Main/P1.esch2'),'utf8');
     const pcb=await readFile(join(dest,'pcb/PCB1.epcb2'),'utf8');
@@ -165,6 +171,7 @@ it.runIf(process.env.CIRCUIT_GRAFT_LIVE === '1').each([
       expect(plan.netMap.XI).toMatch(/^CG_/);
       expect(plan.layout.placements).toHaveLength(8);
     } else if (anchor==='U2') {
+      expect(pcb).toContain('"startX":220,"startY":500,"endX":220,"endY":600');
       expect(plan.removed).toEqual(['R1','R2']);
       expect(plan.changes.R3).toMatchObject({value:'470R',lcscId:'C23179'});
       expect(plan.calculations.led.current).toBeCloseTo(.0031);
