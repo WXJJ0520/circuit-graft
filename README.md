@@ -188,20 +188,30 @@ node dist/cli/index.js graft fixtures/donor-hub.eprj3 fixtures/targets/mcu-bare.
 
 单独运行 `npm run verify:models` 将向**每家已配置厂商发起两次可能计费的请求**。仅使用公开 U3 夹具的工程摘要和异名 UART 网络，模型需正确提示 15 V 耐压并分别给出可验证的 RX/TX。无密钥跳过，业务校验失败或审计缺失退出非零，成功与失败行都可复制到下表。未配置时全部跳过，退出码为 0，不能计作实测。
 
-从进程或仓库根目录本地 `.env` 获取表中凭据，进程优先。模型覆盖变量依次为 `OPENAI_MODEL`、`ANTHROPIC_MODEL`、`GEMINI_MODEL`、`DEEPSEEK_MODEL`、`DASHSCOPE_MODEL`、`ZHIPU_MODEL`、`MOONSHOT_MODEL`（其中 `deepseek`、`glm`、`kimi` 除原厂直连密钥外，在未配置原厂密钥时亦支持通过 `DASHSCOPE_API_KEY` 走阿里云百炼官方兼容端点调用对应托管模型）。默认值见 [benchmark.ts](src/cli/benchmark.ts)，请按账号可用型号调整。只提交审计摘要前 12 位，禁止提交密钥或完整日志。
+从进程或仓库根目录本地 `.env` 获取表中凭据，进程优先。模型覆盖变量依次为 `OPENAI_MODEL`、`ANTHROPIC_MODEL`、`GEMINI_MODEL`、`DEEPSEEK_MODEL`、`DASHSCOPE_MODEL`、`ZHIPU_MODEL`、`MOONSHOT_MODEL`（支持英文逗号分隔多个待测型号，并可用 `node dist/cli/index.js benchmark-models --only vendor:model,...` 仅对新增型号做增量实测；其中 `deepseek`、`glm`、`kimi` 除原厂直连密钥外，在未配置原厂密钥时亦支持通过 `DASHSCOPE_API_KEY` 走阿里云百炼官方兼容端点调用对应托管模型）。默认值见 [benchmark.ts](src/cli/benchmark.ts)，请按账号可用型号调整。只提交审计摘要前 12 位，禁止提交密钥或完整日志。
 
 `src/llm/provider.ts` 的 `createProvider(vendor, model).generate(prompt, { caseId })` 提供单轮文本调用。仅在明确调用时向所选厂商发起请求，模型名由调用者传入。不要把密钥或非公开工程材料写进仓库。自检、探测和自动测试不需要模型密钥。
+
+当前已完成 **6 家国内外模型厂商、10 个不同梯度模型**（覆盖轻量 Mini/Flash、MoE `35b-a3b`、深度思考与新一代旗舰型号，共 **20/20 项实测全部通过**）的真机兼容性验证：
 
 | 厂商 / 标识 | 凭据环境变量 | 模型与日期 | 样例 | 结果 / 耗时 | 实测证据 |
 | --- | --- | --- | --- | --- | --- |
 | OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-5.4-mini` · 2026-12-18 | U3 | 通过 / 3568 ms | `ef277be764d9` |
 | OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-5.4-mini` · 2026-12-18 | UART | 通过 / 1988 ms | `d26f074cc1d0` |
+| OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-6.2-sol` · 2026-12-18 | U3 | 通过 / 5526 ms | `a45569176aa8` |
+| OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-6.2-sol` · 2026-12-18 | UART | 通过 / 2237 ms | `d26f074cc1d0` |
+| OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-6.3-astra` · 2026-12-18 | U3 | 通过 / 11826 ms | `43fbf0dc5847` |
+| OpenAI / `openai` | `OPENAI_API_KEY` | `gpt-6.3-astra` · 2026-12-18 | UART | 通过 / 2155 ms | `d26f074cc1d0` |
 | Google Gemini / `gemini` | `GEMINI_API_KEY` | `gemini-3.1-flash-lite` · 2026-12-18 | U3 | 通过 / 1854 ms | `45c903aa4cc5` |
 | Google Gemini / `gemini` | `GEMINI_API_KEY` | `gemini-3.1-flash-lite` · 2026-12-18 | UART | 通过 / 794 ms | `d26f074cc1d0` |
 | DeepSeek / `deepseek` | `DASHSCOPE_API_KEY` | `deepseek-v4.1-flash` · 2026-12-18 | U3 | 通过 / 8185 ms | `6d2c18c227c4` |
 | DeepSeek / `deepseek` | `DASHSCOPE_API_KEY` | `deepseek-v4.1-flash` · 2026-12-18 | UART | 通过 / 3197 ms | `d26f074cc1d0` |
 | 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen-plus` · 2026-12-18 | U3 | 通过 / 4791 ms | `9f9990326dd0` |
 | 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen-plus` · 2026-12-18 | UART | 通过 / 698 ms | `d26f074cc1d0` |
+| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen4-35b-a3b` · 2026-12-18 | U3 | 通过 / 34442 ms | `0572631ef24d` |
+| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen4-35b-a3b` · 2026-12-18 | UART | 通过 / 3265 ms | `d26f074cc1d0` |
+| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen4-max` · 2026-12-18 | U3 | 通过 / 34807 ms | `094f416a5f9b` |
+| 阿里云 Qwen / `qwen` | `DASHSCOPE_API_KEY` | `qwen4-max` · 2026-12-18 | UART | 通过 / 2592 ms | `d26f074cc1d0` |
 | 智谱 GLM / `glm` | `DASHSCOPE_API_KEY` | `glm-5.4` · 2026-12-18 | U3 | 通过 / 114399 ms | `6227f476c5f6` |
 | 智谱 GLM / `glm` | `DASHSCOPE_API_KEY` | `glm-5.4` · 2026-12-18 | UART | 通过 / 4324 ms | `d26f074cc1d0` |
 | 月之暗面 Kimi / `kimi` | `DASHSCOPE_API_KEY` | `kimi-k2.5` · 2026-12-18 | U3 | 通过 / 3204 ms | `d8a58cbca967` |

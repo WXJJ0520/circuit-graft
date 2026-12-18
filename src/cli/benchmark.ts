@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseEnv } from 'node:util';
+import { parseArgs, parseEnv } from 'node:util';
 import { locateClient } from '../bridge/locator.js';
 import { EdaRunner } from '../bridge/runner.js';
 import { uartPair } from '../adapter/planner.js';
@@ -48,11 +48,33 @@ export async function configured(file:URL|string) {
     }
     const key=useDirect?directKey:'DASHSCOPE_API_KEY';
     const fallback=useDirect?directFallback:bailianFallback!;
-    const model=process.env[modelName] ?? env[modelName] ?? fallback;
-    if (!/^[\w.:/-]{1,160}$/.test(model)) throw Error(modelName+' 格式错误');
-    active.push({vendor,model,key});
+    // 支持在同一厂商的 *_MODEL 中以英文逗号分隔配置多个待测型号，按顺序展开校验。
+    const rawModels=process.env[modelName] ?? env[modelName] ?? fallback;
+    const models=rawModels.split(',').map(s=>s.trim()).filter(Boolean);
+    if (!models.length) throw Error(modelName+' 不能为空');
+    for (const model of models) {
+      if (!/^[\w.:/-]{1,160}$/.test(model)) throw Error(modelName+' 格式错误');
+      active.push({vendor,model,key});
+    }
   }
   return active;
+}
+
+/** 按 --only 指定的 vendor:model 白名单过滤待测列表，用于增量补充而不重测已完成模型。 */
+export function filterActive<T extends { vendor:Vendor; model:string }>(active:T[], only?:string|undefined):T[] {
+  if (only===undefined) return active;
+  const wanted=only.split(',').map(s=>s.trim()).filter(Boolean);
+  if (!wanted.length) throw Error('--only 至少需要一个 vendor:model 条目');
+  const selected:T[]=[];
+  for (const token of wanted) {
+    const idx=token.indexOf(':');
+    if (idx<=0 || idx===token.length-1) throw Error('--only 条目格式应为 vendor:model：'+token);
+    const vendor=token.slice(0,idx),model=token.slice(idx+1);
+    const hit=active.find(item=>item.vendor===vendor && item.model===model);
+    if (!hit) throw Error('--only 指定的模型未在当前环境中配置：'+token);
+    if (!selected.includes(hit)) selected.push(hit);
+  }
+  return selected;
 }
 
 /** 以独立 caseId 关联当次审计，HTTP 成功且业务答案正确才算通过。 */
@@ -78,8 +100,9 @@ export async function measure(capsule:SubsystemCapsule,vendor:Vendor,model:strin
 }
 
 export async function benchmark(args:string[]) {
-  if (args.length) throw Error('benchmark-models 只从环境变量读取配置');
-  const active=await configured(new URL('../../.env',import.meta.url));
+  const {positionals,values}=parseArgs({args,options:{only:{type:'string'}}});
+  if (positionals.length) throw Error('benchmark-models 只支持可选参数 --only vendor:model,...');
+  const active=filterActive(await configured(new URL('../../.env',import.meta.url)),values.only);
   if (!active.length) return;
   const runner=new EdaRunner((await locateClient()).bin,180000);
   if (await runner.mode()!=='half_offline') throw Error('请使用半离线模式');

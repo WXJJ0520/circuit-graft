@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createProvider } from '../src/llm/provider.js';
 
-import { configured,measure } from '../src/cli/benchmark.js';
+import { configured,filterActive,measure } from '../src/cli/benchmark.js';
 import type { SubsystemCapsule } from '../src/miner/types.js';
 
 const cwd = process.cwd();
@@ -121,4 +121,22 @@ it('仅配置百炼密钥时自动激活四家托管模型且凭据严格绑定�
     return Response.json({choices:[{message:{content:'百炼托管输出'}}]});
   });
   expect(await createProvider('deepseek','deepseek-v4.1-flash').generate('测试')).toBe('百炼托管输出');
+});
+
+it('支持单厂商逗号分隔多型号配置及 --only 增量白名单过滤',async()=>{
+  for (const [,env] of cases) vi.stubEnv(env,undefined);
+  await writeFile('.env',
+    'OPENAI_API_KEY=mock-oai\nOPENAI_MODEL=gpt-5.4-mini, gpt-6.2-sol, gpt-6.3-astra\n'
+    +'DASHSCOPE_API_KEY=mock-qwen\nDASHSCOPE_MODEL=qwen-plus,qwen4-max\n','utf8');
+  const active=await configured('.env');
+  expect(active.filter(i=>i.vendor==='openai').map(i=>i.model)).toEqual(['gpt-5.4-mini','gpt-6.2-sol','gpt-6.3-astra']);
+  expect(active.filter(i=>i.vendor==='qwen').map(i=>i.model)).toEqual(['qwen-plus','qwen4-max']);
+  // 仅挑选新增的高级型号，避免重复调用已测试过的模型。
+  const picked=filterActive(active,'openai:gpt-6.2-sol,qwen:qwen4-max');
+  expect(picked).toEqual([
+    {vendor:'openai',key:'OPENAI_API_KEY',model:'gpt-6.2-sol'},
+    {vendor:'qwen',key:'DASHSCOPE_API_KEY',model:'qwen4-max'},
+  ]);
+  expect(()=>filterActive(active,'openai:not-configured')).toThrow('未在当前环境中配置');
+  expect(()=>filterActive(active,'invalid-format')).toThrow('格式应为 vendor:model');
 });
