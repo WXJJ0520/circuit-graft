@@ -6,7 +6,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Readable, Writable } from 'node:stream';
 
-const project={type:'string',pattern:'\\.eprj3$',minLength:7,maxLength:1024,description:'根目录下的相对工程路径'};
+const project={type:'string',pattern:/\.eprj3[\\/]*$/.source,minLength:7,maxLength:1024,description:'根目录下的相对工程路径'};
 const anchor={type:'string',minLength:1,maxLength:128,description:'锚点位号或唯一型号关键词'};
 const common={source:project,target:project,anchor,
   targetRail:{type:'string',minLength:1,maxLength:128,description:'目标输入电源网名'},
@@ -29,6 +29,12 @@ class RpcError extends Error {
 }
 const invalid=(message:string):never=>{throw new RpcError(-32602,message);};
 
+// 宿主可能按目录补斜杠。仅去掉开头的当前目录和末尾分隔符，保留所有 .. 供越界检查。
+const pathKeys=['source','target','outProject'];
+function projectPath(value:string) {
+  return value.replace(/^\.[\\/]/,'').replace(/[\\/]+$/,'').replaceAll('\\','/');
+}
+
 /** 只允许受信根下的工程，解析真实父目录防止路径联接跳出根，输出必须由 CLI 独占新建。 */
 async function safePath(root:string,value:string,output:boolean) {
   if (/[:\x00-\x1f]/.test(value) || isAbsolute(value) || value.split(/[\\/]/).some(p=>!p || p==='..' || /[ .]$/.test(p))) {
@@ -49,6 +55,11 @@ async function call(params:Dict,run:(args:string[])=>Promise<string>) {
   if (!object(args)) throw new RpcError(-32602,'参数必须是对象');
   const {properties,required}=entry.inputSchema;
   if (required.some(k=>!Object.hasOwn(args,k))) invalid('缺少必填参数');
+  // 参数校验和 safePath 共用同一份规范化路径，避免先校验再变更路径含义。
+  for (const key of pathKeys) {
+    const value=args[key];
+    if (typeof value==='string') args[key]=projectPath(value);
+  }
   for (const [k,v] of Object.entries(args)) {
     const spec=properties[k];
     if (!Object.hasOwn(properties,k) || !spec || typeof v!==spec.type ||
@@ -60,7 +71,7 @@ async function call(params:Dict,run:(args:string[])=>Promise<string>) {
   const argv=[command];
   try {
     const root=await realpath(process.env.CIRCUIT_GRAFT_MCP_ROOT || process.cwd());
-    for (const key of ['source','target','outProject']) if (args[key]) {
+    for (const key of pathKeys) if (args[key]) {
       if (key==='outProject') argv.push('--out-project');
       argv.push(await safePath(root,String(args[key]),key==='outProject'));
     }

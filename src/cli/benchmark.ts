@@ -15,8 +15,8 @@ import { partition } from '../miner/partitioner.js';
 import type { SubsystemCapsule } from '../miner/types.js';
 
 const providers=[
-  ['openai','OPENAI','gpt-4.1-mini'],['anthropic','ANTHROPIC','claude-sonnet-4-6'],
-  ['gemini','GEMINI','gemini-2.5-flash'],['deepseek','DEEPSEEK','deepseek-v4-flash'],
+  ['openai','OPENAI','gpt-5.4-mini'],['anthropic','ANTHROPIC','claude-sonnet-4-6'],
+  ['gemini','GEMINI','gemini-3.5-flash-lite'],['deepseek','DEEPSEEK','deepseek-flash'],
   ['qwen','DASHSCOPE','qwen-plus'],
 ] as const;
 
@@ -46,7 +46,8 @@ export async function measure(capsule:SubsystemCapsule,vendor:Vendor,model:strin
   let valid=false;
   if (task==='U3') {
     const result=await enhance({...capsule,metadata:{...capsule.metadata,caseId}},vendor,model);
-    valid=!!result.semantics?.voltageWarnings.some(s=>/\b15\s*(?:V|伏)/i.test(s));
+    // 接受等值的小数与中文单位，避免把 115V 或 3.15V 的末尾误当成 15V。
+    valid=!!result.semantics?.voltageWarnings.some(s=>/(?:^|[^\d.])15(?:\.0+)?\s*(?:V|伏)/i.test(s));
   } else {
     const names=['MCU_UART1_TX','MCU_UART1_RX'];
     try {

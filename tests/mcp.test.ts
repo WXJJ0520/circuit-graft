@@ -1,4 +1,5 @@
 // 用真实字节流模拟客户端，握手、双帧、越界和参数校验均通过同一个服务入口。
+import { resolve } from 'node:path';
 import { PassThrough,Readable } from 'node:stream';
 import { expect,it,vi } from 'vitest';
 import { serve } from '../src/mcp/server.js';
@@ -52,4 +53,25 @@ it('MCP 仅转发允许的图纸路径与结构化选项',async()=>{
   expect(run.mock.calls.map(([args])=>args[0])).toEqual(['mine','plan','graft']);
   expect(run.mock.calls[1]![0].slice(-2)).toEqual(['--target-vout','2.5']);
   expect(run.mock.calls[2]![0]).toContain('--out-project');
+});
+
+it('MCP 的工具声明与服务端均接受当前目录前缀和末尾分隔符',async()=>{
+  const source='./fixtures/donor-hub.eprj3/',target='.\\fixtures\\targets\\narrow-2v5.eprj3\\';
+  const {rows,run}=await client([init,ready,{id:2,method:'tools/list'},request({source}),
+    request({source,target,anchor:'U3',outProject:'.\\out.eprj3//'},'graft')]);
+  const schema=rows[1].result.tools[3].inputSchema.properties;
+  expect(source).toMatch(new RegExp(schema.source.pattern));
+  expect(target).toMatch(new RegExp(schema.target.pattern));
+  expect(run.mock.calls[0]![0]).toEqual(['mine',resolve('fixtures/donor-hub.eprj3')]);
+  expect(run.mock.calls[1]![0]).toEqual(['graft',resolve('fixtures/donor-hub.eprj3'),
+    resolve('fixtures/targets/narrow-2v5.eprj3'),'--out-project',resolve('out.eprj3'),'--anchor','U3']);
+});
+
+it('MCP 拒绝带目录装饰的上跳、绝对路径、盘符、UNC 和伪后缀',async()=>{
+  const paths=['./../private.eprj3/','fixtures/../fixtures/donor-hub.eprj3/',
+    '/private.eprj3/','C:\\private.eprj3\\','.\\D:private.eprj3','\\\\host\\share\\private.eprj3/'];
+  const {rows,run}=await client([init,ready,...paths.map(source=>request({source})),request({source:'./file.eprj3.txt/'})]);
+  expect(rows.slice(1,-1).every(r=>r.result.isError)).toBe(true);
+  expect(rows.at(-1).error.code).toBe(-32602);
+  expect(run).not.toHaveBeenCalled();
 });

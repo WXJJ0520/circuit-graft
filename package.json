@@ -2,16 +2,25 @@
   "name": "circuit-graft",
   "version": "0.1.0",
   "private": true,
+  "description": "CircuitGraft：面向嘉立创 EDA 专业版的电路子系统挖掘、跨板移植与双端 DRC 验证 Agent",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WXJJ0520/circuit-graft.git"
+  },
+  "keywords": ["lceda", "easyeda", "eprj3", "pcb", "schematic", "circuit-graft", "ai-agent", "mcp"],
   "license": "MIT",
   "type": "module",
   "bin": { "circuit-graft": "./dist/cli/index.js" },
   "engines": { "node": "^20.19.0 || >=22.12.0" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "pretest": "npm run build",
     "test": "vitest run",
     "verify:contest": "npm run build && node dist/cli/index.js verify-all",
     "verify:models": "npm run build && node dist/cli/index.js benchmark-models",
+    "predoctor": "npm run build",
     "doctor": "node dist/cli/index.js doctor",
+    "preapi-probe": "npm run build",
     "api-probe": "node dist/cli/index.js api-probe"
   },
   "devDependencies": {

@@ -67,14 +67,32 @@ it('请求失败也记录状态，错误正文不进入审计文件', async () =
   expect(JSON.parse(line)).toMatchObject({ status: 429, success: false });
 });
 
+// 用同一个源胶囊检查模型回答的常见书写差异，不访问外部 API。
+const capsule={metadata:{caseId:'fixture'},anchor:{designator:'U3',parameters:{'Max Input Voltage':'15V'},pins:[]},
+  members:[],powerPorts:[{kind:'supply',net:'VIN_5V'}]} as unknown as SubsystemCapsule;
+
+it.each([
+  ['15V',true],['15 V',true],['15.0V',true],['15伏',true],['115V',false],['3.15V',false],['15.1V',false],
+] as const)('U3 耐压提示 %s 的判定结果为 %s',async (rating,passed)=>{
+  vi.stubEnv('OPENAI_API_KEY','mock-only');
+  const content=JSON.stringify({summary:'可调稳压',supplyRanges:[],voltageWarnings:['最大输入耐压'+rating]});
+  const fetchMock=vi.fn(async (_url:string,_options:RequestInit)=>Response.json({choices:[{message:{content}}]}));
+  vi.stubGlobal('fetch',fetchMock);
+  const result=await measure(capsule,'openai','test-model','U3');
+  expect(result.passed).toBe(passed);
+  const prompt=JSON.parse(String(fetchMock.mock.calls[0]![1].body)).messages[0].content;
+  expect(prompt).toContain('rails 数组中原样选取');
+  expect(prompt).toContain('voltageWarnings 中逐一写明');
+  expect(prompt).toContain('"rails":["VIN_5V"]');
+  expect(prompt).toContain('"rating":"15V"');
+});
+
 it('实测只加载白名单配置，进程优先，不使用本地 UART 回退冒充模型通过',async()=>{
   for (const [,env] of cases) vi.stubEnv(env,undefined);
   vi.stubEnv('OPENAI_MODEL','test-model');
   await writeFile('.env','OPENAI_API_KEY=mock-only\nOPENAI_MODEL=ignored\nCIRCUIT_GRAFT_LOGDIR=ignored\n','utf8');
   expect(await configured('.env')).toEqual([{vendor:'openai',key:'OPENAI_API_KEY',model:'test-model'}]);
   expect(process.env.CIRCUIT_GRAFT_LOGDIR).toBe(join(temp,'.circuit-graft'));
-  const capsule={metadata:{caseId:'fixture'},anchor:{designator:'U3',parameters:{'Max Input Voltage':'15V'},pins:[]},
-    members:[],powerPorts:[]} as unknown as SubsystemCapsule;
   const responses=[{summary:'可调电源',supplyRanges:[],voltageWarnings:['输入耐压 15V']},
     {rx:'MCU_UART1_TX',tx:'MCU_UART1_RX'},{rx:'MCU_UART1_RX',tx:'MCU_UART1_TX'}];
   vi.stubGlobal('fetch',async()=>Response.json({choices:[{message:{content:JSON.stringify(responses.shift())}}]}));
